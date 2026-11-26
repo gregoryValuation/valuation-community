@@ -11,7 +11,7 @@ export default async function UploadPage() {
     <div className="mx-auto max-w-lg px-6 py-16">
       <Link
         href="/community"
-        className="mb-6 inline-block text-sm font-semibold text-[var(--muted)] hover:text-[var(--navy)]"
+        className="mb-6 inline-block text-sm font-semibold text-[var(--muted)] hover:text-[var(--accent)]"
       >
         ← Back to Community
       </Link>
@@ -21,7 +21,8 @@ export default async function UploadPage() {
       </h1>
       <p className="mb-6 text-sm text-[var(--muted)]">
         Ticker must match Yahoo Finance exactly — e.g.{" "}
-        <code>AAPL</code>, <code>QAN.AX</code>, <code>000001.SS</code>.
+        <code className="mono">AAPL</code>, <code className="mono">QAN.AX</code>,{" "}
+        <code className="mono">000001.SS</code>.
       </p>
       <UploadForm />
     </div>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Cormorant_Garamond } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Nav } from "@/components/nav";
 import { Footer } from "@/components/footer";
@@ -10,13 +10,12 @@ const inter = Inter({
   weight: ["400", "500", "600", "700"],
 });
 
-// Used only for the homepage hero slogan — a slim, editorial serif that
-// stands apart from Inter (used everywhere else), for one accent moment
-// rather than a site-wide font change.
-const cormorant = Cormorant_Garamond({
-  variable: "--font-cormorant",
+// Tickers, prices, dates, and stat numbers render in this everywhere — the
+// tabular-nums monospace is what gives the site its "data terminal" feel.
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-mono-jb",
   subsets: ["latin"],
-  weight: ["300", "400", "500"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
@@ -28,7 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${cormorant.variable} h-full antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Nav />

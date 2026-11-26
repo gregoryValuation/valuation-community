@@ -3,27 +3,11 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { lookupSymbol } from "@/lib/yahoo";
 
 export type UploadState =
   | { status: "idle" }
   | { status: "error"; message: string };
-
-// Same public endpoint yfinance itself calls under the hood — no API key,
-// but unofficial, so treat failures as "couldn't verify" rather than crash.
-async function lookupYahooSymbol(ticker: string): Promise<string | null> {
-  try {
-    const res = await fetch(
-      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}`,
-      { headers: { "User-Agent": "Mozilla/5.0" }, cache: "no-store" }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    const symbol = data?.chart?.result?.[0]?.meta?.symbol;
-    return typeof symbol === "string" ? symbol : null;
-  } catch {
-    return null;
-  }
-}
 
 export async function uploadModel(
   _prevState: UploadState,
@@ -67,7 +51,7 @@ export async function uploadModel(
     return { status: "error", message: "File is too large (20MB max)." };
   }
 
-  const symbol = await lookupYahooSymbol(rawTicker);
+  const symbol = await lookupSymbol(rawTicker);
   if (!symbol) {
     return {
       status: "error",

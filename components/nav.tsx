@@ -5,9 +5,9 @@ export async function Nav() {
   const user = await getCurrentUser();
 
   return (
-    <nav className="sticky top-0 z-50 flex items-center justify-between border-b border-[var(--border)] bg-white/90 px-8 py-5 backdrop-blur">
-      <Link href="/" className="text-base font-bold text-[var(--ink)]">
-        Valuation <em className="text-[var(--gold)] not-italic">Community</em>
+    <nav className="sticky top-0 z-50 flex items-center justify-between border-b border-[var(--border)] bg-[var(--background)]/90 px-8 py-5 backdrop-blur">
+      <Link href="/" className="mono text-base font-bold text-[var(--ink)]">
+        Valuation <em className="text-[var(--accent)] not-italic">Community</em>
       </Link>
       <div className="flex items-center gap-9 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
         <Link href="/" className="hover:text-[var(--ink)]">
@@ -15,6 +15,12 @@ export async function Nav() {
         </Link>
         <Link href="/community" className="hover:text-[var(--ink)]">
           Community
+        </Link>
+        <Link href="/lab" className="hover:text-[var(--ink)]">
+          Lab
+        </Link>
+        <Link href="/dcf" className="hover:text-[var(--ink)]">
+          DCF
         </Link>
         {user ? (
           <Link href="/profile" className="hover:text-[var(--ink)]">
@@ -27,7 +33,7 @@ export async function Nav() {
             </Link>
             <Link
               href="/signup"
-              className="rounded bg-[var(--navy)] px-4 py-2 text-white normal-case tracking-normal hover:opacity-90"
+              className="rounded bg-[var(--accent)] px-4 py-2 text-[var(--background)] normal-case tracking-normal hover:opacity-90"
             >
               Sign up
             </Link>

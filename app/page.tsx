@@ -1,90 +1,180 @@
 import Link from "next/link";
+import { getChangePercent } from "@/lib/yahoo";
 
-export default function Home() {
+const TICKERS = [
+  "AAPL", "MSFT", "NVDA", "BHP.AX", "CBA.AX", "SPY", "TSLA", "WES.AX",
+  "AMZN", "CSL.AX", "GOOGL", "IEF", "META", "QAN.AX", "WOW.AX", "GS", "JPM", "MS", "TSLA","ANT","SPCX", "AVGO"];
+
+export default async function Home() {
+  const quotes = await Promise.all(TICKERS.map((t) => getChangePercent(t)));
+
   return (
     <div>
-      <div
-        className="relative overflow-hidden bg-[var(--navy)] bg-cover bg-center"
-        style={{ backgroundImage: "url(/assets/world_dot_map.jpg)" }}
-      >
-        {/* Flat, uniform scrim — same darkness everywhere across the
-            image, unlike the earlier left-to-right gradient. */}
+      {/* Hero */}
+      <div className="relative overflow-hidden bg-[var(--background)]">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[var(--navy)]/45"
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              "linear-gradient(var(--accent) 1px, transparent 1px), linear-gradient(90deg, var(--accent) 1px, transparent 1px)",
+            backgroundSize: "42px 42px",
+          }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 60% 50% at 50% 0%, rgba(45,212,191,0.12), transparent)",
+          }}
         />
 
-        <div className="relative mx-auto max-w-5xl px-6 pb-20 pt-28">
-          <p
-            className="mb-6 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--gold)]"
-            style={{ textShadow: "0 1px 12px rgba(0,0,0,0.6)" }}
-          >
-            An Open Valuation Community
+        <div className="relative mx-auto max-w-5xl px-6 pb-16 pt-28">
+          <p className="mb-6 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">
+            Valuation Community
           </p>
-          <h1
-            className="mb-7 whitespace-nowrap font-[family-name:var(--font-cormorant)] text-[clamp(1.4rem,4.6vw,3.5rem)] font-normal leading-tight tracking-tight"
-            style={{ textShadow: "0 2px 20px rgba(0,0,0,0.65)" }}
-          >
-            <span className="text-[var(--gold)]">Valuation</span>
-            <span className="text-white"> is the foundation of investing.</span>
+          <h1 className="mb-7 max-w-3xl text-[clamp(2rem,5vw,3.75rem)] font-bold leading-[1.1] tracking-tight text-[var(--ink)]">
+            Markets reward conviction.
+            <br />
+            We help you test it <span className="text-[var(--accent)]">first</span>.
           </h1>
-          <p
-            className="mb-10 max-w-lg text-[15px] leading-relaxed text-white/80"
-            style={{ textShadow: "0 1px 12px rgba(0,0,0,0.6)" }}
-          >
-            Every investment decision rests on a view of what something is
-            worth. Upload your own DCF model to put your view on record, or
-            browse what everyone else has already published — company by
-            company, ticker by ticker.
+          <p className="mb-10 max-w-lg text-[15px] leading-relaxed text-[var(--muted)]">
+            Build a portfolio and run it against decades of real prices
+            before you believe in it. Or put a number on a company, publish
+            it, and let the record speak. Two tools, one discipline.
           </p>
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-4">
+            <Link
+              href="/lab"
+              className="rounded bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[var(--background)] hover:opacity-90"
+            >
+              Enter the Lab
+            </Link>
             <Link
               href="/community"
-              className="rounded bg-[var(--gold)] px-5 py-2.5 text-sm font-semibold text-[var(--navy)] hover:opacity-90"
+              className="rounded border border-[var(--border-strong)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--panel-hover)]"
             >
               Browse Community
             </Link>
-            <Link
-              href="/signup"
-              className="rounded border border-white/30 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/10"
-            >
-              Sign up
-            </Link>
+          </div>
+        </div>
+
+        {/* Scrolling ticker strip — real last-session change %, not invented */}
+        <div className="relative border-t border-[var(--border)]">
+          <div className="ticker-tape">
+            <div className="ticker-tape-track">
+              {[...quotes, ...quotes].map((q, i) => (
+                <span
+                  key={i}
+                  className="mono flex items-center gap-2 px-6 py-4 text-sm text-[var(--muted)]"
+                >
+                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+                  {q.symbol}
+                  {q.changePercent != null && (
+                    <span style={{ color: q.changePercent >= 0 ? "var(--up)" : "var(--down)" }}>
+                      {q.changePercent >= 0 ? "+" : ""}
+                      {q.changePercent.toFixed(2)}%
+                    </span>
+                  )}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </div>
 
-      <section className="border-t border-[var(--border)] bg-[var(--panel-hover)]">
-        <div className="mx-auto max-w-4xl px-6 py-20">
-          <p className="mb-10 text-xs font-semibold uppercase tracking-widest text-[var(--navy)]">
-            How It Works
+      {/* Philosophy statement */}
+      <section className="border-t border-[var(--border)] bg-[var(--panel)]">
+        <div className="mx-auto max-w-3xl px-6 py-20 text-center">
+          <p className="text-[clamp(1.25rem,2.6vw,1.75rem)] font-medium leading-snug text-[var(--ink)]">
+            Every price target is a claim about the future. Most are never
+            checked against it.
           </p>
+          <p className="mt-4 text-[clamp(1.25rem,2.6vw,1.75rem)] font-medium leading-snug text-[var(--muted)]">
+            We built two ways to check yours.
+          </p>
+        </div>
+      </section>
+
+      {/* Two pillars */}
+      <section className="border-t border-[var(--border)] bg-[var(--background)]">
+        <div className="mx-auto max-w-5xl px-6 py-20">
+          <div className="grid gap-px overflow-hidden border border-[var(--border)] bg-[var(--border)] sm:grid-cols-2">
+            <div className="bg-[var(--background)] p-10">
+              <p className="mono mb-6 text-sm text-[var(--border-strong)]">01</p>
+              <h2 className="mb-3 text-xl font-bold text-[var(--ink)]">Portfolio Lab</h2>
+              <p className="mb-6 text-sm leading-relaxed text-[var(--muted)]">
+                Pick a start date. Build a portfolio across US and Australian
+                tickers. Watch how it actually performed — then change your
+                mind partway through and rerun it. Real historical prices,
+                no account required.
+              </p>
+              <Link
+                href="/lab"
+                className="text-sm font-semibold text-[var(--accent)] hover:opacity-80"
+              >
+                Open the Lab →
+              </Link>
+            </div>
+            <div className="bg-[var(--background)] p-10">
+              <p className="mono mb-6 text-sm text-[var(--border-strong)]">02</p>
+              <h2 className="mb-3 text-xl font-bold text-[var(--ink)]">Community</h2>
+              <p className="mb-6 text-sm leading-relaxed text-[var(--muted)]">
+                Upload a DCF model with a target price and a time horizon.
+                It&apos;s filed under the ticker, next to everyone else&apos;s
+                coverage of the same name — browsable by anyone, downloadable
+                once you&apos;re signed in.
+              </p>
+              <Link
+                href="/community"
+                className="text-sm font-semibold text-[var(--accent)] hover:opacity-80"
+              >
+                Browse coverage →
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Capability strip — true statements, not invented stats */}
+      <section className="border-t border-[var(--border)] bg-[var(--panel)]">
+        <div className="mx-auto max-w-5xl px-6 py-14">
           <div className="grid gap-10 sm:grid-cols-3">
             <div>
-              <p className="mb-3 text-3xl font-bold text-[var(--border-strong)]">01</p>
-              <p className="mb-1.5 font-semibold text-[var(--ink)]">Register</p>
-              <p className="text-sm text-[var(--muted)]">
-                Create an account. No credentials required, no approval
-                process — the model speaks for itself.
+              <p className="mono mb-1 text-2xl font-bold text-[var(--ink)]">US + AU</p>
+              <p className="text-xs uppercase tracking-wider text-[var(--muted)]">
+                Markets covered
               </p>
             </div>
             <div>
-              <p className="mb-3 text-3xl font-bold text-[var(--border-strong)]">02</p>
-              <p className="mb-1.5 font-semibold text-[var(--ink)]">Build the case</p>
-              <p className="text-sm text-[var(--muted)]">
-                Value any listed company with your own modules, and set a
-                target price against a defined time horizon.
+              <p className="mono mb-1 text-2xl font-bold text-[var(--ink)]">Daily</p>
+              <p className="text-xs uppercase tracking-wider text-[var(--muted)]">
+                Adjusted historical prices
               </p>
             </div>
             <div>
-              <p className="mb-3 text-3xl font-bold text-[var(--border-strong)]">03</p>
-              <p className="mb-1.5 font-semibold text-[var(--ink)]">Publish</p>
-              <p className="text-sm text-[var(--muted)]">
-                Your model is filed under the ticker, next to everyone
-                else&apos;s coverage of the same name.
+              <p className="mono mb-1 text-2xl font-bold text-[var(--ink)]">$0</p>
+              <p className="text-xs uppercase tracking-wider text-[var(--muted)]">
+                To explore — no account needed
               </p>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Closing CTA */}
+      <section className="border-t border-[var(--border)] bg-[var(--background)]">
+        <div className="mx-auto max-w-3xl px-6 py-20 text-center">
+          <h2 className="mb-6 text-2xl font-bold text-[var(--ink)]">
+            Start with a number.
+          </h2>
+          <Link
+            href="/lab"
+            className="inline-block rounded bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[var(--background)] hover:opacity-90"
+          >
+            Enter the Lab
+          </Link>
         </div>
       </section>
     </div>

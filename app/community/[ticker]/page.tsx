@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { redirect, notFound } from "next/navigation";
+import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/supabase/get-user";
 import { filterLiveModels } from "@/lib/models";
@@ -9,7 +9,6 @@ export default async function TickerPage(props: PageProps<"/community/[ticker]">
   const symbol = decodeURIComponent(ticker).toUpperCase();
 
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
 
   const supabase = await createClient();
 
@@ -32,9 +31,17 @@ export default async function TickerPage(props: PageProps<"/community/[ticker]">
   // Drops (and cleans up) any rows whose file was deleted directly in
   // Supabase Storage, and attaches a signed download link to the rest —
   // one batched Storage call for the whole ticker instead of one per row.
-  const liveModels = await filterLiveModels(models ?? []);
+  // Signing a URL needs an authenticated session (storage RLS), so
+  // anonymous visitors see the same metadata with no download link.
+  const rawModels = models ?? [];
+  const urlByModelId = new Map<string, string>();
+  if (user) {
+    for (const m of await filterLiveModels(rawModels)) urlByModelId.set(m.id, m.url);
+  }
+  const liveModels = user ? rawModels.filter((m) => urlByModelId.has(m.id)) : rawModels;
   const modelsWithUrls = liveModels.map((m) => ({
     ...m,
+    url: urlByModelId.get(m.id) ?? null,
     username:
       (m.profiles as unknown as { username: string }[] | null)?.[0]
         ?.username ?? "unknown",
@@ -44,19 +51,19 @@ export default async function TickerPage(props: PageProps<"/community/[ticker]">
     <div className="mx-auto max-w-3xl px-6 py-16">
       <Link
         href="/community"
-        className="mb-6 inline-block text-sm font-semibold text-[var(--muted)] hover:text-[var(--navy)]"
+        className="mb-6 inline-block text-sm font-semibold text-[var(--muted)] hover:text-[var(--accent)]"
       >
         ← Back to Community
       </Link>
 
       <div className="mb-8 flex items-end justify-between gap-4">
         <div className="section-title-row flex-1">
-          <div className="section-eyebrow">{tickerRow.symbol}</div>
+          <div className="mono section-eyebrow">{tickerRow.symbol}</div>
           <span className="section-rule" />
         </div>
         <Link
-          href="/community/upload"
-          className="whitespace-nowrap rounded bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+          href={user ? "/community/upload" : "/login"}
+          className="whitespace-nowrap rounded bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--background)] hover:opacity-90"
         >
           Upload Model
         </Link>
@@ -65,7 +72,7 @@ export default async function TickerPage(props: PageProps<"/community/[ticker]">
       {modelsWithUrls.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">
           No models yet for this ticker. Be the first —{" "}
-          <Link href="/community/upload" className="text-[var(--navy)] underline">
+          <Link href="/community/upload" className="text-[var(--accent)] underline">
             upload one
           </Link>
           .
@@ -83,12 +90,12 @@ export default async function TickerPage(props: PageProps<"/community/[ticker]">
           {modelsWithUrls.map((m) => (
             <div
               key={m.id}
-              className="flex items-center gap-4 border-b border-[var(--border)] px-5 py-3.5 last:border-b-0 hover:bg-[var(--panel-hover)]"
+              className="flex items-center gap-4 border-b border-[var(--border)] bg-[var(--panel)] px-5 py-3.5 last:border-b-0 hover:bg-[var(--panel-hover)]"
             >
-              <span className="w-28 shrink-0 font-semibold text-[var(--ink)]">
+              <span className="mono w-28 shrink-0 font-semibold text-[var(--ink)]">
                 {m.target_price}
               </span>
-              <span className="w-28 shrink-0 text-sm text-[var(--muted)]">
+              <span className="mono w-28 shrink-0 text-sm text-[var(--muted)]">
                 {new Date(m.created_at).toLocaleDateString()}
               </span>
               <span className="flex-1 truncate text-sm text-[var(--ink)]">
@@ -99,12 +106,21 @@ export default async function TickerPage(props: PageProps<"/community/[ticker]">
                   </span>
                 )}
               </span>
-              <a
-                href={m.url}
-                className="shrink-0 text-sm font-semibold text-[var(--navy)] underline"
-              >
-                View / Download
-              </a>
+              {m.url ? (
+                <a
+                  href={m.url}
+                  className="shrink-0 text-sm font-semibold text-[var(--accent)] underline"
+                >
+                  View / Download
+                </a>
+              ) : (
+                <Link
+                  href="/login"
+                  className="shrink-0 text-sm font-semibold text-[var(--muted)] underline"
+                >
+                  Log in to download
+                </Link>
+              )}
             </div>
           ))}
         </div>

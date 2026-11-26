@@ -16,7 +16,7 @@ export default function SignupPage() {
       {state.status === "check-email" ? (
         <p className="text-sm text-[var(--muted)]">
           Check your email to confirm your account, then{" "}
-          <Link href="/login" className="text-[var(--navy)] underline">
+          <Link href="/login" className="text-[var(--accent)] underline">
             log in
           </Link>
           .
@@ -28,7 +28,7 @@ export default function SignupPage() {
             type="email"
             required
             placeholder="Email"
-            className="rounded border border-[var(--border)] px-3 py-2 text-sm"
+            className="rounded border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
           />
           <input
             name="username"
@@ -39,7 +39,7 @@ export default function SignupPage() {
             pattern="[a-zA-Z0-9_]{3,20}"
             title="3-20 characters: letters, numbers, or underscores only"
             placeholder="Username"
-            className="rounded border border-[var(--border)] px-3 py-2 text-sm"
+            className="rounded border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
           />
           <input
             name="password"
@@ -47,15 +47,15 @@ export default function SignupPage() {
             required
             minLength={8}
             placeholder="Password (min 8 characters)"
-            className="rounded border border-[var(--border)] px-3 py-2 text-sm"
+            className="rounded border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
           />
           {state.status === "error" && (
-            <p className="text-sm text-red-600">{state.message}</p>
+            <p className="text-sm text-[var(--down)]">{state.message}</p>
           )}
           <button
             type="submit"
             disabled={pending}
-            className="rounded bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--background)] disabled:opacity-50"
           >
             {pending ? "Creating account…" : "Sign up"}
           </button>
@@ -64,7 +64,7 @@ export default function SignupPage() {
 
       <p className="mt-6 text-sm text-[var(--muted)]">
         Already have an account?{" "}
-        <Link href="/login" className="text-[var(--navy)] underline">
+        <Link href="/login" className="text-[var(--accent)] underline">
           Log in
         </Link>
       </p>

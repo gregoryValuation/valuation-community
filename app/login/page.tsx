@@ -19,22 +19,22 @@ export default function LoginPage() {
           type="email"
           required
           placeholder="Email"
-          className="rounded border border-[var(--border)] px-3 py-2 text-sm"
+          className="rounded border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
         />
         <input
           name="password"
           type="password"
           required
           placeholder="Password"
-          className="rounded border border-[var(--border)] px-3 py-2 text-sm"
+          className="rounded border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
         />
         {state.status === "error" && (
-          <p className="text-sm text-red-600">{state.message}</p>
+          <p className="text-sm text-[var(--down)]">{state.message}</p>
         )}
         <button
           type="submit"
           disabled={pending}
-          className="rounded bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="rounded bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--background)] disabled:opacity-50"
         >
           {pending ? "Logging in…" : "Log in"}
         </button>
@@ -42,7 +42,7 @@ export default function LoginPage() {
 
       <p className="mt-6 text-sm text-[var(--muted)]">
         Don&apos;t have an account?{" "}
-        <Link href="/signup" className="text-[var(--navy)] underline">
+        <Link href="/signup" className="text-[var(--accent)] underline">
           Sign up
         </Link>
       </p>

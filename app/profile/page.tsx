@@ -50,7 +50,7 @@ export default async function ProfilePage() {
         <form action={logout}>
           <button
             type="submit"
-            className="whitespace-nowrap rounded border border-[var(--border-strong)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-gray-50 cursor-pointer"
+            className="whitespace-nowrap rounded border border-[var(--border-strong)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--panel-hover)] cursor-pointer"
           >
             Log out
           </button>
@@ -58,7 +58,7 @@ export default async function ProfilePage() {
       </div>
 
       <div className="mb-10 grid grid-cols-2 gap-1 border border-[var(--border)] bg-[var(--border)] sm:grid-cols-2">
-        <div className="bg-white px-6 py-5">
+        <div className="mono bg-[var(--panel)] px-6 py-5">
           <div className="text-3xl font-bold text-[var(--ink)]">
             {models.length}
           </div>
@@ -66,7 +66,7 @@ export default async function ProfilePage() {
             Models uploaded
           </div>
         </div>
-        <div className="bg-white px-6 py-5">
+        <div className="mono bg-[var(--panel)] px-6 py-5">
           <div className="text-3xl font-bold text-[var(--ink)]">
             {tickerCount}
           </div>
@@ -76,14 +76,14 @@ export default async function ProfilePage() {
         </div>
       </div>
 
-      <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-[var(--navy)]">
+      <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-[var(--accent)]">
         Your models
       </h2>
 
       {models.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">
           You haven&apos;t uploaded a model yet —{" "}
-          <Link href="/community/upload" className="text-[var(--navy)] underline">
+          <Link href="/community/upload" className="text-[var(--accent)] underline">
             upload one
           </Link>
           .

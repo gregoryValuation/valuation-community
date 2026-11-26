@@ -1,21 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #101820;
-  --ink: #101820;
-  --muted: #5b6472;
-  --border: #e2e5ea;
-  --border-strong: #c9cfd8;
-  --navy: #0b2545;
-  --gold: #a9824a;
-  --panel-hover: #f3f5f8;
+  --background: #0b0d12;
+  --foreground: #e6e9ef;
+  --ink: #e6e9ef;
+  --muted: #8b93a3;
+  --border: #1f2430;
+  --border-strong: #2a313f;
+  --panel: #131720;
+  --panel-hover: #1a1f2b;
+  --accent: #2dd4bf;
+  --up: #34d399;
+  --down: #f87171;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-inter);
+  --font-mono: var(--font-mono-jb);
 }
 
 body {
@@ -24,7 +27,14 @@ body {
   font-family: var(--font-inter), Arial, Helvetica, sans-serif;
 }
 
-/* ---------- shared "portfolio site" patterns ---------- */
+/* Tickers, prices, dates, stat numbers — anywhere a value should read as
+   data rather than prose. */
+.mono {
+  font-family: var(--font-mono-jb), "SFMono-Regular", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- shared "data panel" patterns ---------- */
 .section-title-row {
   display: flex;
   align-items: center;
@@ -34,7 +44,7 @@ body {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: var(--navy);
+  color: var(--ink);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -56,10 +66,31 @@ body {
 }
 .card {
   display: block;
-  background: #ffffff;
+  background: var(--panel);
   padding: 20px 22px;
   transition: background 0.2s ease;
 }
 .card:hover {
   background: var(--panel-hover);
+}
+
+/* ---------- home: scrolling ticker strip ---------- */
+.ticker-tape {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.ticker-tape-track {
+  display: flex;
+  width: max-content;
+  animation: ticker-scroll 32s linear infinite;
+}
+@keyframes ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker-tape-track {
+    animation: none;
+  }
 }

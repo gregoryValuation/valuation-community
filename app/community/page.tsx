@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/supabase/get-user";
 import { filterLiveModels } from "@/lib/models";
@@ -7,7 +6,6 @@ import { TickerSearch } from "./ticker-search";
 
 export default async function CommunityPage() {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
 
   const supabase = await createClient();
   const { data: tickerRows } = await supabase
@@ -19,13 +17,17 @@ export default async function CommunityPage() {
   // rather than per-ticker, then group back up by ticker. Tickers whose
   // last live model just got cleaned up (file deleted outside the app)
   // drop out of the list entirely instead of showing "0 models".
+  //
+  // filterLiveModels signs storage URLs, which needs an authenticated
+  // session under the storage RLS policy — anonymous visitors just get
+  // the raw counts (self-heals next time a signed-in user loads this page).
   const flatModels = (tickerRows ?? []).flatMap((t) =>
     (t.models as { id: string; file_path: string }[]).map((m) => ({
       ...m,
       ticker_id: t.id as string,
     }))
   );
-  const liveModels = await filterLiveModels(flatModels);
+  const liveModels = user ? await filterLiveModels(flatModels) : flatModels;
   const liveCountByTicker = new Map<string, number>();
   for (const m of liveModels) {
     liveCountByTicker.set(m.ticker_id, (liveCountByTicker.get(m.ticker_id) ?? 0) + 1);
@@ -43,7 +45,7 @@ export default async function CommunityPage() {
     <div className="mx-auto max-w-3xl px-6 py-16">
       <Link
         href="/"
-        className="mb-6 inline-block text-sm font-semibold text-[var(--muted)] hover:text-[var(--navy)]"
+        className="mb-6 inline-block text-sm font-semibold text-[var(--muted)] hover:text-[var(--accent)]"
       >
         ← Back
       </Link>
@@ -54,8 +56,8 @@ export default async function CommunityPage() {
           <span className="section-rule" />
         </div>
         <Link
-          href="/community/upload"
-          className="whitespace-nowrap rounded bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+          href={user ? "/community/upload" : "/login"}
+          className="whitespace-nowrap rounded bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--background)] hover:opacity-90"
         >
           Upload Model
         </Link>
