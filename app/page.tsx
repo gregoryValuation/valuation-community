@@ -32,32 +32,16 @@ export default async function Home() {
 
         <div className="relative mx-auto max-w-5xl px-6 pb-16 pt-28">
           <p className="mb-6 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">
-            Valuation Community
+            Valuation Community · Research &amp; Analytics
           </p>
           <h1 className="serif mb-7 max-w-3xl text-[clamp(2rem,5vw,3.75rem)] font-semibold leading-[1.1] tracking-tight text-[var(--ink)]">
-            Markets reward conviction.
-            <br />
-            We help you test it <span className="text-[var(--accent)]">first</span>.
+            Conviction Is Earned Through Evidence.
           </h1>
           <p className="mb-10 max-w-lg text-[15px] leading-relaxed text-[var(--muted)]">
-            Read a company&apos;s real financials, build a portfolio and run
-            it against decades of real prices, or put a number on a company
-            and publish it — three tools, one discipline.
+            Move beyond surface-level market commentary. Audit raw 10-K
+            financials, build customizable valuation models, and backtest
+            your portfolio conviction across real market cycles.
           </p>
-          <div className="flex flex-wrap gap-4">
-            <Link
-              href="/lab"
-              className="rounded bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[var(--background)] hover:opacity-90"
-            >
-              Enter the Lab
-            </Link>
-            <Link
-              href="/community"
-              className="rounded border border-[var(--border-strong)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--panel-hover)]"
-            >
-              Browse Community
-            </Link>
-          </div>
         </div>
 
         {/* Scrolling ticker strip — real last-session change %, not invented */}
