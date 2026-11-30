@@ -9,11 +9,11 @@ export default function LabPage() {
       </div>
 
       <p className="mb-10 max-w-xl text-sm text-[var(--muted)]">
-        Build a portfolio and hit play — watch it move through real
-        historical prices day by day, US and Australian markets. Pause
-        whenever you want to change your mind, adjust your holdings, and
-        keep going from that exact point. Nothing to sign up for, nothing
-        saved.
+        Step into the seat of a portfolio manager. Construct a custom
+        multi-asset allocation across US and Australian equities, replay
+        daily historical market performance, pause at any inflection point
+        to rebalance your holdings, and evaluate your strategy&apos;s
+        cumulative return.
       </p>
 
       <PortfolioLab />
