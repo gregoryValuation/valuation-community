@@ -10,7 +10,7 @@ import {
 } from "lightweight-charts";
 import { computeStats } from "@/lib/backtest";
 
-type HoldingRow = { symbol: string; weightPct: number };
+type HoldingRow = { symbol: string; weightPct: number | null };
 type LegRow = { startDate: string; holdings: HoldingRow[] };
 
 type LabResult = {
@@ -22,7 +22,7 @@ type LabResult = {
 type BenchmarkChoice = "" | "SPY" | "ASX200";
 type PlayState = "idle" | "playing" | "paused" | "done";
 
-// Validated against the site's dark surface (#0b0d12) via the dataviz
+// Validated against the site's light surface (#f5f6f8) via the dataviz
 // skill's palette checker — distinct hue + lightness band for CVD safety,
 // separate from --accent (which is for UI chrome, not chart series).
 const PORTFOLIO_COLOR = "#0d9488";
@@ -71,10 +71,10 @@ function defaultStart() {
   return isoDate(d);
 }
 function emptyHoldingRow(): HoldingRow {
-  return { symbol: "", weightPct: 0 };
+  return { symbol: "", weightPct: null };
 }
 function weightSum(holdings: HoldingRow[]) {
-  return holdings.reduce((s, h) => s + (Number(h.weightPct) || 0), 0);
+  return holdings.reduce((s, h) => s + (h.weightPct ?? 0), 0);
 }
 function cloneHoldings(holdings: HoldingRow[]): HoldingRow[] {
   return holdings.map((h) => ({ ...h }));
@@ -82,15 +82,21 @@ function cloneHoldings(holdings: HoldingRow[]): HoldingRow[] {
 function formatHoldings(holdings: HoldingRow[]) {
   const total = weightSum(holdings) || 100;
   return holdings
-    .map((h) => `${h.symbol} ${Math.round((h.weightPct / total) * 100)}%`)
+    .map((h) => `${h.symbol} ${Math.round(((h.weightPct ?? 0) / total) * 100)}%`)
     .join(" / ");
 }
 
 async function fetchLab(legs: LegRow[], benchmark: BenchmarkChoice) {
+  // Blank weight inputs are null client-side (so the box starts empty
+  // instead of an annoying "0") — sanitize to 0 only at the API boundary.
+  const sanitizedLegs = legs.map((leg) => ({
+    ...leg,
+    holdings: leg.holdings.map((h) => ({ ...h, weightPct: h.weightPct ?? 0 })),
+  }));
   const res = await fetch("/api/lab", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ legs, benchmark: benchmark || null }),
+    body: JSON.stringify({ legs: sanitizedLegs, benchmark: benchmark || null }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Something went wrong running that.");
@@ -271,15 +277,15 @@ export function PortfolioLab() {
       height: 360,
       autoSize: false,
       layout: {
-        background: { type: ColorType.Solid, color: "#0b0d12" },
-        textColor: "#8b93a3",
+        background: { type: ColorType.Solid, color: "#ffffff" },
+        textColor: "#5b6472",
       },
       grid: {
-        vertLines: { color: "#1f2430" },
-        horzLines: { color: "#1f2430" },
+        vertLines: { color: "#eef1f5" },
+        horzLines: { color: "#eef1f5" },
       },
-      rightPriceScale: { borderColor: "#1f2430" },
-      timeScale: { borderColor: "#1f2430" },
+      rightPriceScale: { borderColor: "#dee3e9" },
+      timeScale: { borderColor: "#dee3e9" },
     });
     chartApiRef.current = chart;
 
@@ -624,11 +630,14 @@ function HoldingsEditor({
               min={0}
               max={100}
               step={1}
-              value={h.weightPct}
+              value={h.weightPct ?? ""}
+              placeholder="0"
               onChange={(e) =>
                 onChange(
                   holdings.map((row, idx) =>
-                    idx === i ? { ...row, weightPct: Number(e.target.value) } : row
+                    idx === i
+                      ? { ...row, weightPct: e.target.value === "" ? null : Number(e.target.value) }
+                      : row
                   )
                 )
               }

@@ -26,7 +26,7 @@ export default async function Home() {
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse 60% 50% at 50% 0%, rgba(45,212,191,0.12), transparent)",
+              "radial-gradient(ellipse 60% 50% at 50% 0%, rgba(11,46,89,0.08), transparent)",
           }}
         />
 
@@ -34,15 +34,15 @@ export default async function Home() {
           <p className="mb-6 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent)]">
             Valuation Community
           </p>
-          <h1 className="mb-7 max-w-3xl text-[clamp(2rem,5vw,3.75rem)] font-bold leading-[1.1] tracking-tight text-[var(--ink)]">
+          <h1 className="serif mb-7 max-w-3xl text-[clamp(2rem,5vw,3.75rem)] font-semibold leading-[1.1] tracking-tight text-[var(--ink)]">
             Markets reward conviction.
             <br />
             We help you test it <span className="text-[var(--accent)]">first</span>.
           </h1>
           <p className="mb-10 max-w-lg text-[15px] leading-relaxed text-[var(--muted)]">
-            Build a portfolio and run it against decades of real prices
-            before you believe in it. Or put a number on a company, publish
-            it, and let the record speak. Two tools, one discipline.
+            Read a company&apos;s real financials, build a portfolio and run
+            it against decades of real prices, or put a number on a company
+            and publish it — three tools, one discipline.
           </p>
           <div className="flex flex-wrap gap-4">
             <Link
@@ -87,23 +87,38 @@ export default async function Home() {
       {/* Philosophy statement */}
       <section className="border-t border-[var(--border)] bg-[var(--panel)]">
         <div className="mx-auto max-w-3xl px-6 py-20 text-center">
-          <p className="text-[clamp(1.25rem,2.6vw,1.75rem)] font-medium leading-snug text-[var(--ink)]">
+          <p className="serif text-[clamp(1.25rem,2.6vw,1.75rem)] font-medium leading-snug text-[var(--ink)]">
             Every price target is a claim about the future. Most are never
             checked against it.
           </p>
-          <p className="mt-4 text-[clamp(1.25rem,2.6vw,1.75rem)] font-medium leading-snug text-[var(--muted)]">
-            We built two ways to check yours.
+          <p className="serif mt-4 text-[clamp(1.25rem,2.6vw,1.75rem)] font-medium leading-snug text-[var(--muted)]">
+            We built three ways to check yours.
           </p>
         </div>
       </section>
 
-      {/* Two pillars */}
+      {/* Three pillars */}
       <section className="border-t border-[var(--border)] bg-[var(--background)]">
         <div className="mx-auto max-w-5xl px-6 py-20">
-          <div className="grid gap-px overflow-hidden border border-[var(--border)] bg-[var(--border)] sm:grid-cols-2">
+          <div className="grid gap-px overflow-hidden border border-[var(--border)] bg-[var(--border)] sm:grid-cols-3">
             <div className="bg-[var(--background)] p-10">
               <p className="mono mb-6 text-sm text-[var(--border-strong)]">01</p>
-              <h2 className="mb-3 text-xl font-bold text-[var(--ink)]">Portfolio Lab</h2>
+              <h2 className="serif mb-3 text-xl font-semibold text-[var(--ink)]">Valuation</h2>
+              <p className="mb-6 text-sm leading-relaxed text-[var(--muted)]">
+                Pull a company&apos;s real financials from SEC filings, see
+                the trends and ratios behind them, then build a comps-based
+                price from companies you choose.
+              </p>
+              <Link
+                href="/valuation"
+                className="text-sm font-semibold text-[var(--accent)] hover:opacity-80"
+              >
+                Open Valuation →
+              </Link>
+            </div>
+            <div className="bg-[var(--background)] p-10">
+              <p className="mono mb-6 text-sm text-[var(--border-strong)]">02</p>
+              <h2 className="serif mb-3 text-xl font-semibold text-[var(--ink)]">Portfolio Lab</h2>
               <p className="mb-6 text-sm leading-relaxed text-[var(--muted)]">
                 Pick a start date. Build a portfolio across US and Australian
                 tickers. Watch how it actually performed — then change your
@@ -118,8 +133,8 @@ export default async function Home() {
               </Link>
             </div>
             <div className="bg-[var(--background)] p-10">
-              <p className="mono mb-6 text-sm text-[var(--border-strong)]">02</p>
-              <h2 className="mb-3 text-xl font-bold text-[var(--ink)]">Community</h2>
+              <p className="mono mb-6 text-sm text-[var(--border-strong)]">03</p>
+              <h2 className="serif mb-3 text-xl font-semibold text-[var(--ink)]">Community</h2>
               <p className="mb-6 text-sm leading-relaxed text-[var(--muted)]">
                 Upload a DCF model with a target price and a time horizon.
                 It&apos;s filed under the ticker, next to everyone else&apos;s
@@ -166,14 +181,14 @@ export default async function Home() {
       {/* Closing CTA */}
       <section className="border-t border-[var(--border)] bg-[var(--background)]">
         <div className="mx-auto max-w-3xl px-6 py-20 text-center">
-          <h2 className="mb-6 text-2xl font-bold text-[var(--ink)]">
+          <h2 className="serif mb-6 text-2xl font-semibold text-[var(--ink)]">
             Start with a number.
           </h2>
           <Link
-            href="/lab"
-            className="inline-block rounded bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[var(--background)] hover:opacity-90"
+            href="/valuation"
+            className="inline-block rounded bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-white hover:opacity-90"
           >
-            Enter the Lab
+            Open Valuation
           </Link>
         </div>
       </section>

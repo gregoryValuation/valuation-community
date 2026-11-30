@@ -6,7 +6,7 @@ export async function Nav() {
 
   return (
     <nav className="sticky top-0 z-50 flex items-center justify-between border-b border-[var(--border)] bg-[var(--background)]/90 px-8 py-5 backdrop-blur">
-      <Link href="/" className="mono text-base font-bold text-[var(--ink)]">
+      <Link href="/" className="serif text-lg font-semibold text-[var(--ink)]">
         Valuation <em className="text-[var(--accent)] not-italic">Community</em>
       </Link>
       <div className="flex items-center gap-9 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
@@ -19,8 +19,8 @@ export async function Nav() {
         <Link href="/lab" className="hover:text-[var(--ink)]">
           Lab
         </Link>
-        <Link href="/dcf" className="hover:text-[var(--ink)]">
-          DCF
+        <Link href="/valuation" className="hover:text-[var(--ink)]">
+          Valuation
         </Link>
         {user ? (
           <Link href="/profile" className="hover:text-[var(--ink)]">

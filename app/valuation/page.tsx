@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { DcfExplorer } from "./dcf-builder";
+import { ValuationExplorer } from "./valuation-explorer";
 
-export default function DcfPage() {
+export default function ValuationPage() {
   return (
     <div className="mx-auto max-w-4xl px-6 py-16">
       <Link
@@ -12,17 +12,17 @@ export default function DcfPage() {
       </Link>
 
       <div className="mb-3 section-title-row">
-        <div className="section-eyebrow">DCF</div>
+        <div className="section-eyebrow">Valuation</div>
         <span className="section-rule" />
       </div>
 
       <p className="mb-10 max-w-xl text-sm text-[var(--muted)]">
-        Search a US-listed ticker to pull its real financial history from SEC EDGAR, build a
-        discounted cash flow (FCFF or FCFE) with your own year-by-year growth assumptions, and get
-        an implied share price. US tickers only — SEC EDGAR doesn&apos;t cover foreign filers.
+        Search a US-listed ticker to see its real financial statements from SEC filings, the
+        trends and ratios behind them, and a comps-based implied price. US tickers only — SEC
+        EDGAR doesn&apos;t cover foreign filers.
       </p>
 
-      <DcfExplorer />
+      <ValuationExplorer />
     </div>
   );
 }

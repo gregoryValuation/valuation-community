@@ -27,9 +27,19 @@ const CONCEPT_TAGS: Record<string, string[]> = {
     "SalesRevenueNet",
     "SalesRevenueGoodsNet",
     "SalesRevenueServicesNet",
+    // Banks/brokers (e.g. Goldman Sachs) don't report a standard "Revenues"
+    // tag at all — this is their closest equivalent. Last in the list so
+    // it only fills the gap for filers with nothing else, never overrides
+    // a normal company's standard revenue tag.
+    "RevenuesNetOfInterestExpense",
   ],
   cogs: ["CostOfGoodsAndServicesSold", "CostOfRevenue", "CostOfGoodsSold", "CostOfServices"],
   grossProfit: ["GrossProfit"],
+  researchDevelopment: [
+    "ResearchAndDevelopmentExpense",
+    "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+  ],
+  sga: ["SellingGeneralAndAdministrativeExpense"],
   ebit: ["OperatingIncomeLoss"],
   pretaxIncome: [
     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
@@ -43,6 +53,10 @@ const CONCEPT_TAGS: Record<string, string[]> = {
     "PaymentsForCapitalImprovements",
     "PaymentsToAcquireProductiveAssets",
   ],
+  operatingCashFlow: [
+    "NetCashProvidedByUsedInOperatingActivities",
+    "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+  ],
   da: [
     "DepreciationDepletionAndAmortization",
     "DepreciationAmortizationAndAccretionNet",
@@ -53,6 +67,7 @@ const CONCEPT_TAGS: Record<string, string[]> = {
     "CashAndCashEquivalentsAtCarryingValue",
   ],
   totalAssets: ["Assets"],
+  totalLiabilities: ["Liabilities"],
   currentAssets: ["AssetsCurrent"],
   currentLiabilities: ["LiabilitiesCurrent"],
   totalEquity: ["StockholdersEquity"],
@@ -190,21 +205,28 @@ export type FiscalSeries = {
   revenue: (number | null)[];
   cogs: (number | null)[];
   grossProfit: (number | null)[];
+  researchDevelopment: (number | null)[];
+  sga: (number | null)[];
   ebit: (number | null)[];
   da: (number | null)[];
   capex: (number | null)[];
+  operatingCashFlow: (number | null)[];
   taxExpense: (number | null)[];
   pretaxIncome: (number | null)[];
   netIncome: (number | null)[];
   interestExpense: (number | null)[];
   totalDebt: (number | null)[];
+  ltDebt: (number | null)[];
+  stDebt: (number | null)[];
   cash: (number | null)[];
   inventory: (number | null)[];
   accountsReceivable: (number | null)[];
   accountsPayable: (number | null)[];
   totalAssets: (number | null)[];
+  totalLiabilities: (number | null)[];
   currentAssets: (number | null)[];
   currentLiabilities: (number | null)[];
+  totalEquity: (number | null)[];
   dilutedShares: (number | null)[];
   minorityInterest: (number | null)[];
   preferredStock: (number | null)[];
@@ -263,12 +285,15 @@ export async function fetchCompanyFinancials(
     revenue: fiscalYears.map((fy) => get(concept.revenue, fy)),
     cogs: fiscalYears.map((fy) => get(concept.cogs, fy)),
     grossProfit: fiscalYears.map((fy) => get(concept.grossProfit, fy)),
+    researchDevelopment: fiscalYears.map((fy) => get(concept.researchDevelopment, fy)),
+    sga: fiscalYears.map((fy) => get(concept.sga, fy)),
     ebit: fiscalYears.map((fy) => get(concept.ebit, fy)),
     da: fiscalYears.map((fy) => get(concept.da, fy)),
     capex: fiscalYears.map((fy) => {
       const v = get(concept.capex, fy);
       return v == null ? null : -Math.abs(v);
     }),
+    operatingCashFlow: fiscalYears.map((fy) => get(concept.operatingCashFlow, fy)),
     taxExpense: fiscalYears.map((fy) => get(concept.taxExpense, fy)),
     pretaxIncome: fiscalYears.map((fy) => get(concept.pretaxIncome, fy)),
     netIncome: fiscalYears.map((fy) => get(concept.netIncome, fy)),
@@ -278,13 +303,17 @@ export async function fetchCompanyFinancials(
       const st = get(concept.ltDebtCurrent, fy);
       return lt == null && st == null ? null : (lt ?? 0) + (st ?? 0);
     }),
+    ltDebt: fiscalYears.map((fy) => get(concept.ltDebtNoncurrent, fy)),
+    stDebt: fiscalYears.map((fy) => get(concept.ltDebtCurrent, fy)),
     cash: fiscalYears.map((fy) => get(concept.cashAndStInvestments, fy)),
     inventory: fiscalYears.map((fy) => get(concept.inventory, fy)),
     accountsReceivable: fiscalYears.map((fy) => get(concept.accountsReceivable, fy)),
     accountsPayable: fiscalYears.map((fy) => get(concept.accountsPayable, fy)),
     totalAssets: fiscalYears.map((fy) => get(concept.totalAssets, fy)),
+    totalLiabilities: fiscalYears.map((fy) => get(concept.totalLiabilities, fy)),
     currentAssets: fiscalYears.map((fy) => get(concept.currentAssets, fy)),
     currentLiabilities: fiscalYears.map((fy) => get(concept.currentLiabilities, fy)),
+    totalEquity: fiscalYears.map((fy) => get(concept.totalEquity, fy)),
     dilutedShares: fiscalYears.map((fy) => get(dilutedShares, fy)),
     minorityInterest: fiscalYears.map((fy) => {
       const gmi = get(concept.totalEquityGmi, fy);

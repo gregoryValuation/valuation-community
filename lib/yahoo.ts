@@ -115,6 +115,35 @@ export async function getDailyAdjustedClose(
 }
 
 /**
+ * Fetches one daily adjusted-close series (from the earliest requested
+ * date to today) and resolves the latest close on/before each requested
+ * date — one network call instead of one per fiscal year-end. Used to
+ * look up the stock price at each historical fiscal year-end for trailing
+ * P/E, P/B, EV/EBITDA etc. Returns `null` for a date with no price on/
+ * before it (e.g. before the stock was listed).
+ */
+export async function getPriceSeriesForDates(
+  symbol: string,
+  dates: string[]
+): Promise<(number | null)[]> {
+  if (dates.length === 0) return [];
+  const earliest = [...dates].sort()[0];
+  const points = await getDailyAdjustedClose(symbol, earliest);
+  if (!points) return dates.map(() => null);
+
+  const sorted = [...points].sort((a, b) => (a.date < b.date ? -1 : 1));
+  let cursor = -1;
+  return [...dates]
+    .map((date, i) => ({ date, i }))
+    .sort((a, b) => (a.date < b.date ? -1 : 1))
+    .reduce<(number | null)[]>((acc, { date, i }) => {
+      while (cursor + 1 < sorted.length && sorted[cursor + 1].date <= date) cursor++;
+      acc[i] = cursor >= 0 ? sorted[cursor].close : null;
+      return acc;
+    }, new Array(dates.length).fill(null));
+}
+
+/**
  * Current price via the chart endpoint's `meta` block — more reliable than
  * `quoteSummary` (which Yahoo has increasingly gated behind a crumb/cookie),
  * same endpoint `lookupSymbol` already calls successfully.
