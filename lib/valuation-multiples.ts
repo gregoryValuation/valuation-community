@@ -12,17 +12,22 @@ function divOrNull(a: number | null, b: number | null): number | null {
 }
 
 // ---------------------------------------------------------------------------
-// Cost waterfall — Revenue -> -COGS -> -R&D -> -SG&A -> EBIT, latest fiscal
-// year, in the bridge-chart form sell-side earnings calls use.
+// Cost waterfall — Revenue -> -COGS -> -R&D -> -SG&A -> EBIT -> +/- Other
+// Income/Interest -> -Tax -> Net Income, latest fiscal year, in the
+// bridge-chart form sell-side earnings calls use. Every step past Revenue
+// is derived from figures already fetched from SEC (no new data, no
+// invented numbers) — e.g. "Other Income/Net Interest" is simply
+// `pretaxIncome - ebit`, whatever that real identity implies.
 // ---------------------------------------------------------------------------
 
 export type WaterfallStep = {
   label: string;
-  // Bar spans [low, high] on the value axis; `isTotal` bars (Revenue,
-  // EBIT) run from 0, "step" bars float between the running subtotals.
+  // Bar spans [low, high] on the value axis; `total` bars (Revenue, EBIT,
+  // Net Income) run from 0, `deduction`/`addition` bars float between the
+  // running subtotals.
   low: number;
   high: number;
-  isTotal: boolean;
+  kind: "total" | "deduction" | "addition";
   delta: number | null; // null for total bars (no +/- to show)
 };
 
@@ -38,21 +43,63 @@ export function computeCostWaterfall(s: FiscalSeries): WaterfallStep[] | null {
     { label: "SG&A", value: s.sga[i] },
   ];
 
-  const steps: WaterfallStep[] = [{ label: "Revenue", low: 0, high: revenue, isTotal: true, delta: null }];
+  const steps: WaterfallStep[] = [{ label: "Revenue", low: 0, high: revenue, kind: "total", delta: null }];
   let running = revenue;
+  let hadDeduction = false;
   for (const d of deductions) {
     if (d.value == null) continue;
+    hadDeduction = true;
     const next = running - d.value;
-    steps.push({ label: d.label, low: Math.min(next, running), high: Math.max(next, running), isTotal: false, delta: -d.value });
+    steps.push({
+      label: d.label,
+      low: Math.min(next, running),
+      high: Math.max(next, running),
+      kind: "deduction",
+      delta: -d.value,
+    });
     running = next;
   }
 
-  const ebit = s.ebit[i] ?? running;
-  steps.push({ label: "Operating Income (EBIT)", low: 0, high: ebit, isTotal: true, delta: null });
+  const ebit = s.ebit[i] ?? (hadDeduction ? running : null);
+  if (ebit == null) return null;
+  steps.push({ label: "Operating Income (EBIT)", low: 0, high: ebit, kind: "total", delta: null });
+  running = ebit;
 
-  // Need at least one deduction step to be a meaningful bridge, not just
-  // "Revenue" and "EBIT" floating with nothing explaining the gap.
-  return steps.length > 2 ? steps : null;
+  const pretax = s.pretaxIncome[i];
+  if (pretax != null) {
+    const otherDelta = pretax - ebit;
+    if (otherDelta !== 0) {
+      const next = ebit + otherDelta;
+      steps.push({
+        label: "Other Income / Net Interest",
+        low: Math.min(running, next),
+        high: Math.max(running, next),
+        kind: otherDelta >= 0 ? "addition" : "deduction",
+        delta: otherDelta,
+      });
+      running = next;
+    }
+
+    const tax = s.taxExpense[i];
+    if (tax != null) {
+      const next = running - tax;
+      steps.push({
+        label: "Income Tax",
+        low: Math.min(running, next),
+        high: Math.max(running, next),
+        kind: "deduction",
+        delta: -tax,
+      });
+      running = next;
+    }
+  }
+
+  const netIncome = s.netIncome[i] ?? running;
+  steps.push({ label: "Net Income (Profit)", low: 0, high: netIncome, kind: "total", delta: null });
+
+  // Need at least one non-total step to be a meaningful bridge, not just
+  // totals floating with nothing explaining the gaps between them.
+  return steps.some((st) => st.kind !== "total") ? steps : null;
 }
 
 // ---------------------------------------------------------------------------

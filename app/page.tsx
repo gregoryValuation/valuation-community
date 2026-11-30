@@ -101,7 +101,7 @@ export default async function Home() {
       <section className="border-t border-[var(--border)] bg-[var(--background)]">
         <div className="mx-auto max-w-5xl px-6 py-20">
           <div className="grid gap-px overflow-hidden border border-[var(--border)] bg-[var(--border)] sm:grid-cols-3">
-            <div className="bg-[var(--background)] p-10">
+            <div className="card-hover bg-[var(--background)] p-10">
               <p className="mono mb-6 text-sm text-[var(--border-strong)]">01</p>
               <h2 className="serif mb-3 text-xl font-semibold text-[var(--ink)]">Valuation</h2>
               <p className="mb-6 text-sm leading-relaxed text-[var(--muted)]">
@@ -111,12 +111,13 @@ export default async function Home() {
               </p>
               <Link
                 href="/valuation"
-                className="text-sm font-semibold text-[var(--accent)] hover:opacity-80"
+                className="group inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent)]"
               >
-                Open Valuation →
+                Open Valuation
+                <span aria-hidden className="inline-block transition-transform group-hover:translate-x-1">→</span>
               </Link>
             </div>
-            <div className="bg-[var(--background)] p-10">
+            <div className="card-hover bg-[var(--background)] p-10">
               <p className="mono mb-6 text-sm text-[var(--border-strong)]">02</p>
               <h2 className="serif mb-3 text-xl font-semibold text-[var(--ink)]">Portfolio Lab</h2>
               <p className="mb-6 text-sm leading-relaxed text-[var(--muted)]">
@@ -127,12 +128,13 @@ export default async function Home() {
               </p>
               <Link
                 href="/lab"
-                className="text-sm font-semibold text-[var(--accent)] hover:opacity-80"
+                className="group inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent)]"
               >
-                Open the Lab →
+                Open the Lab
+                <span aria-hidden className="inline-block transition-transform group-hover:translate-x-1">→</span>
               </Link>
             </div>
-            <div className="bg-[var(--background)] p-10">
+            <div className="card-hover bg-[var(--background)] p-10">
               <p className="mono mb-6 text-sm text-[var(--border-strong)]">03</p>
               <h2 className="serif mb-3 text-xl font-semibold text-[var(--ink)]">Community</h2>
               <p className="mb-6 text-sm leading-relaxed text-[var(--muted)]">
@@ -143,9 +145,10 @@ export default async function Home() {
               </p>
               <Link
                 href="/community"
-                className="text-sm font-semibold text-[var(--accent)] hover:opacity-80"
+                className="group inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent)]"
               >
-                Browse coverage →
+                Browse coverage
+                <span aria-hidden className="inline-block transition-transform group-hover:translate-x-1">→</span>
               </Link>
             </div>
           </div>

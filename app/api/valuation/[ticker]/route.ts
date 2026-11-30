@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { fetchCompanyFinancials, fetchCompanyProfile, fetchSameIndustryTickers } from "@/lib/sec-edgar";
 import { getPriceSeriesForDates, getRegularMarketPrice } from "@/lib/yahoo";
 import { getCompanySummary } from "@/lib/wikipedia";
+import { getSicDivision } from "@/lib/sic-sector";
 import { computeHistoricalRatios } from "@/lib/dcf";
 import {
   computeCostWaterfall,
@@ -50,6 +51,7 @@ export async function GET(
     ticker: matchedTicker,
     companyName,
     description,
+    sector: getSicDivision(profile.sic),
     industry: profile.sicDescription,
     sameIndustryTickers,
     warnings,

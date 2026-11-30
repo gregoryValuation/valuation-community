@@ -112,91 +112,101 @@ export function CompsTab({
   return (
     <div>
       <p className="mb-6 text-sm text-[var(--muted)]">
-        Add comparable companies, choose which multiples to use, and set your own multiple per
-        metric (defaults to the comp set&apos;s median — fully editable). Shows only the implied
-        share price, never an aggregate company value.
+        Build a peer group using US-listed comparable companies (SEC filers only), select
+        valuation multiples, and customize target multiples (defaults to peer group median, fully
+        editable) to calculate implied share price.
       </p>
 
-      <div className="mb-6 flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm text-[var(--muted)]">
-          Add comparable
-          <input
-            value={compInput}
-            onChange={(e) => setCompInput(e.target.value.toUpperCase())}
-            onKeyDown={(e) => e.key === "Enter" && addComp()}
-            placeholder="e.g. MSFT"
-            className="mono w-32 rounded border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--muted)]"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => addComp()}
-          className="rounded border border-[var(--border-strong)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--panel-hover)]"
-        >
-          + Add
-        </button>
-        <button
-          type="button"
-          disabled={compTickers.length === 0 || loading}
-          onClick={run}
-          className="rounded bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-        >
-          {loading ? "Running…" : "Run comps"}
-        </button>
-      </div>
-
-      {suggestedTickers.length > 0 && (
-        <div className="mb-6 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-            Same industry
-          </span>
-          {suggestedTickers
-            .filter((t) => !compTickers.includes(t))
-            .map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => addComp(t)}
-                className="mono rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-              >
-                + {t}
-              </button>
-            ))}
-        </div>
-      )}
-
-      {compTickers.length > 0 && (
-        <div className="mb-6 flex flex-wrap gap-2">
-          {compTickers.map((t) => (
-            <span
-              key={t}
-              className="mono flex items-center gap-2 rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs text-[var(--ink)]"
-            >
-              {t}
-              <button
-                type="button"
-                onClick={() => removeComp(t)}
-                className="text-[var(--muted)] hover:text-[var(--down)]"
-                aria-label={`Remove ${t}`}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-
-      <div className="mb-6 flex flex-wrap gap-4">
-        {METRICS.map((m) => (
-          <label key={m.key} className="flex items-center gap-2 text-sm text-[var(--ink)]">
+      <div className="mb-6 border border-[var(--border)] bg-[var(--panel-hover)] p-5">
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-sm text-[var(--muted)]">
+            Add comparable
             <input
-              type="checkbox"
-              checked={selectedMetrics.has(m.key)}
-              onChange={() => toggleMetric(m.key)}
+              value={compInput}
+              onChange={(e) => setCompInput(e.target.value.toUpperCase())}
+              onKeyDown={(e) => e.key === "Enter" && addComp()}
+              placeholder="Enter US ticker, e.g. MSFT"
+              className="mono w-44 rounded border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--muted)]"
             />
-            {m.label}
           </label>
-        ))}
+          <button
+            type="button"
+            onClick={() => addComp()}
+            className="rounded border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--panel-hover)]"
+          >
+            + Add Peer
+          </button>
+          <button
+            type="button"
+            disabled={compTickers.length === 0 || loading}
+            onClick={run}
+            className="rounded bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+          >
+            {loading ? "Running…" : "Run Comps"}
+          </button>
+        </div>
+
+        {suggestedTickers.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Same Industry (US Peers)
+            </span>
+            {suggestedTickers
+              .filter((t) => !compTickers.includes(t))
+              .map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => addComp(t)}
+                  className="mono rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                >
+                  + {t}
+                </button>
+              ))}
+          </div>
+        )}
+
+        {compTickers.length > 0 && (
+          <div className="mb-4 flex flex-wrap gap-2">
+            {compTickers.map((t) => (
+              <span
+                key={t}
+                className="mono flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--ink)]"
+              >
+                {t}
+                <button
+                  type="button"
+                  onClick={() => removeComp(t)}
+                  className="text-[var(--muted)] hover:text-[var(--down)]"
+                  aria-label={`Remove ${t}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {METRICS.map((m) => {
+            const active = selectedMetrics.has(m.key);
+            return (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => toggleMetric(m.key)}
+                className="rounded-full px-3 py-1.5 text-sm font-semibold"
+                style={{
+                  background: active ? "var(--accent)" : "var(--panel)",
+                  color: active ? "#ffffff" : "var(--muted)",
+                  border: active ? "none" : "1px solid var(--border-strong)",
+                }}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {error && <p className="mb-6 text-sm text-[var(--down)]">{error}</p>}

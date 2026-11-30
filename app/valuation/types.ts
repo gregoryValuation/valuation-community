@@ -56,7 +56,7 @@ export type WaterfallStep = {
   label: string;
   low: number;
   high: number;
-  isTotal: boolean;
+  kind: "total" | "deduction" | "addition";
   delta: number | null;
 };
 
@@ -86,6 +86,7 @@ export type ValuationPayload = {
   ticker: string;
   companyName: string;
   description: string | null;
+  sector: string | null;
   industry: string | null;
   sameIndustryTickers: string[];
   warnings: string[];

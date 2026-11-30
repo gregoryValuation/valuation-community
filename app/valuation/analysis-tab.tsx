@@ -18,6 +18,14 @@ function hasAnyData(values: (number | null)[]) {
   return values.some((v) => v != null);
 }
 
+function lastValue(values: (number | null)[]): number | null {
+  return [...values].reverse().find((v) => v != null) ?? null;
+}
+
+function fmtPct1(v: number | null): string {
+  return v == null ? "—" : `${(v * 100).toFixed(1)}%`;
+}
+
 function RatioChart({
   title,
   years,
@@ -77,7 +85,26 @@ export function AnalysisTab({
           Cost Walk (latest fiscal year)
         </div>
         {costWaterfall ? (
-          <CostWaterfall steps={costWaterfall} />
+          <div className="grid gap-4 sm:grid-cols-[68%_1fr]">
+            <div className="border border-[var(--border)] bg-[var(--panel)] p-3">
+              <CostWaterfall steps={costWaterfall} height={320} />
+            </div>
+            <div className="flex flex-col gap-1 border border-[var(--border)] bg-[var(--panel)] p-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                Profitability Summary
+              </p>
+              {[
+                { label: "Gross Margin", value: ratios.grossMarginPct },
+                { label: "Operating Margin (EBIT)", value: ratios.ebitMarginPct },
+                { label: "Net Profit Margin", value: ratios.netMarginPct },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center justify-between border-t border-[var(--border)] py-2.5 first:border-t-0">
+                  <span className="text-sm text-[var(--ink)]">{row.label}</span>
+                  <span className="mono text-sm font-semibold text-[var(--ink)]">{fmtPct1(lastValue(row.value))}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         ) : (
           <p className="text-sm text-[var(--muted)]">
             Not available — this company doesn&apos;t report EBIT or R&amp;D/SG&amp;A under

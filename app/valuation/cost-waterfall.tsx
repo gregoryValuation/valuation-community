@@ -1,11 +1,15 @@
 // Hand-rolled SVG bridge/waterfall chart — the "Revenue -> -COGS -> -R&D ->
-// -SG&A -> EBIT" bar-by-bar cost walk sell-side earnings decks use. Colors
-// validated via the dataviz skill's palette checker against the light
-// surface (#f5f6f8): totals in blue, cost steps in red — a 2-color pair,
-// not a multi-category palette, so no adjacent-pair concern.
-import { CHART_BLUE, CHART_RED } from "./trend-chart";
+// -SG&A -> EBIT -> ... -> Net Income" bar-by-bar P&L walk sell-side
+// earnings decks use. Colors validated via the dataviz skill's palette
+// checker against the light surface: totals/deductions/additions form a
+// 3-color categorical set, not cycled, each with a fixed meaning.
+const COLOR_BY_KIND: Record<Step["kind"], string> = {
+  total: "#1d4ed8",
+  deduction: "#dc2626",
+  addition: "#059669",
+};
 
-type Step = { label: string; low: number; high: number; isTotal: boolean; delta: number | null };
+type Step = { label: string; low: number; high: number; kind: "total" | "deduction" | "addition"; delta: number | null };
 
 function fmtMoney(v: number): string {
   const abs = Math.abs(v);
@@ -15,9 +19,8 @@ function fmtMoney(v: number): string {
   return `${sign}$${abs.toFixed(0)}`;
 }
 
-export function CostWaterfall({ steps }: { steps: Step[] }) {
+export function CostWaterfall({ steps, height = 320 }: { steps: Step[]; height?: number }) {
   const width = 640;
-  const height = 280;
   const padding = { top: 32, right: 16, bottom: 36, left: 16 };
   const plotW = width - padding.left - padding.right;
   const plotH = height - padding.top - padding.bottom;
@@ -26,12 +29,12 @@ export function CostWaterfall({ steps }: { steps: Step[] }) {
   const scaleY = (v: number) => plotH - (v / maxValue) * plotH;
 
   const n = steps.length;
-  const gap = 16;
+  const gap = 12;
   const barW = (plotW - gap * (n - 1)) / n;
 
   return (
     <div>
-      <svg width="100%" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Cost waterfall">
+      <svg width="100%" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Revenue to net income waterfall">
         <g transform={`translate(${padding.left},${padding.top})`}>
           {/* baseline */}
           <line x1={0} y1={plotH} x2={plotW} y2={plotH} stroke="#dee3e9" strokeWidth={1} />
@@ -41,12 +44,12 @@ export function CostWaterfall({ steps }: { steps: Step[] }) {
             const yHigh = scaleY(s.high);
             const yLow = scaleY(s.low);
             const barHeight = Math.max(yLow - yHigh, 1);
-            const color = s.isTotal ? CHART_BLUE : CHART_RED;
+            const color = COLOR_BY_KIND[s.kind];
             const nextX = x + barW + gap / 2;
             // The edge of this bar that touches the next one: a total
-            // bar's far edge is its top (`high`); a decreasing step bar's
-            // far edge is its bottom (`low`) — the new running total.
-            const connectorY = scaleY(s.isTotal ? s.high : s.low);
+            // bar's far edge is its top (`high`); a step bar's far edge
+            // is whichever end represents the new running total.
+            const connectorY = scaleY(s.kind === "total" ? s.high : s.delta != null && s.delta >= 0 ? s.high : s.low);
 
             return (
               <g key={s.label}>
@@ -66,17 +69,17 @@ export function CostWaterfall({ steps }: { steps: Step[] }) {
                   x={x + barW / 2}
                   y={yHigh - 8}
                   textAnchor="middle"
-                  fontSize="11"
+                  fontSize="10.5"
                   fill="#16233b"
                   className="mono"
                 >
-                  {s.isTotal ? fmtMoney(s.high) : fmtMoney(s.delta ?? 0)}
+                  {s.kind === "total" ? fmtMoney(s.high) : fmtMoney(s.delta ?? 0)}
                 </text>
                 <text
                   x={x + barW / 2}
                   y={plotH + 18}
                   textAnchor="middle"
-                  fontSize="11"
+                  fontSize="10"
                   fill="#5b6472"
                 >
                   {s.label}
@@ -88,12 +91,16 @@ export function CostWaterfall({ steps }: { steps: Step[] }) {
       </svg>
       <div className="mt-2 flex items-center gap-6 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
         <span className="flex items-center gap-2">
-          <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: CHART_BLUE }} />
+          <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: COLOR_BY_KIND.total }} />
           Total
         </span>
         <span className="flex items-center gap-2">
-          <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: CHART_RED }} />
+          <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: COLOR_BY_KIND.deduction }} />
           Cost
+        </span>
+        <span className="flex items-center gap-2">
+          <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: COLOR_BY_KIND.addition }} />
+          Other Income
         </span>
       </div>
     </div>
