@@ -123,10 +123,18 @@ let tickerMapCache: Map<string, { cik: string; title: string }> | null = null;
 
 async function tickerLookupMap(): Promise<Map<string, { cik: string; title: string }>> {
   if (tickerMapCache) return tickerMapCache;
-  const data = (await getJson(TICKER_MAP_URL)) as Record<
-    string,
-    { ticker: string; cik_str: number; title?: string }
-  >;
+  // This file rarely changes (SEC updates it incrementally), so — unlike
+  // every other SEC call in this module — it uses Next.js's persistent
+  // fetch cache instead of `no-store`. On Vercel, a bare module-level
+  // variable only survives within one warm serverless instance; without
+  // this, every autocomplete keystroke could cold-fetch this multi-MB
+  // file from SEC on a fresh instance, making the dropdown feel broken.
+  const res = await fetch(TICKER_MAP_URL, {
+    headers: { "User-Agent": userAgent(), "Accept-Encoding": "gzip, deflate" },
+    next: { revalidate: 86400 },
+  });
+  if (!res.ok) throw new Error(`SEC EDGAR request failed (${res.status}): ${TICKER_MAP_URL}`);
+  const data = (await res.json()) as Record<string, { ticker: string; cik_str: number; title?: string }>;
   const map = new Map<string, { cik: string; title: string }>();
   for (const row of Object.values(data)) {
     map.set(row.ticker.toUpperCase(), {
