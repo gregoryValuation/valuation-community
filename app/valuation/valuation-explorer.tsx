@@ -1,37 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ValuationPayload } from "./types";
 import { FinancialsTab } from "./financials-tab";
 import { AnalysisTab } from "./analysis-tab";
 import { CompsTab } from "./comps-tab";
 
 type TabKey = "financials" | "analysis" | "comps";
+type Suggestion = { ticker: string; name: string };
 
 const POPULAR_TICKERS = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "BRK.B", "JPM", "MCD", "WMT", "COST"];
 
-// Static — confirmed against each company's real SEC SIC classification
-// rather than fabricated, and deliberately not claiming a specific fiscal
-// quarter (these cards render on every landing-page view, before any
-// fetch has happened).
+// Static — confirmed against each company's real NASDAQ company-profile
+// classification rather than fabricated. Rendered on every landing-page
+// view (no live fetch just for 3 marketing cards).
 const SAMPLE_REPORTS: { ticker: string; name: string; sector: string; industry: string }[] = [
-  { ticker: "AAPL", name: "Apple Inc.", sector: "Manufacturing", industry: "Electronic Computers" },
-  { ticker: "MCD", name: "McDonald's Corp.", sector: "Retail Trade", industry: "Retail-Eating Places" },
-  { ticker: "JPM", name: "JPMorgan Chase & Co.", sector: "Finance, Insurance & Real Estate", industry: "National Commercial Banks" },
+  { ticker: "AAPL", name: "Apple Inc.", sector: "Technology", industry: "Computer Manufacturing" },
+  { ticker: "MCD", name: "McDonald's Corp.", sector: "Consumer Discretionary", industry: "Restaurants" },
+  { ticker: "JPM", name: "JPMorgan Chase & Co.", sector: "Finance", industry: "Major Banks" },
 ];
 
 const CAPABILITIES = [
   {
     title: "Standardized SEC Financials",
     body: "Multi-year Income Statements, Balance Sheets, and Cash Flow Statements parsed directly from 10-K filings — clean, comparable, and ready for analysis.",
+    icon: "document" as const,
   },
   {
     title: "Comps-Based Valuation",
     body: "Build a peer group from US-listed companies, choose your multiples (P/E, P/B, EV/EBITDA and more), and get an implied share price you control.",
+    icon: "scale" as const,
   },
   {
     title: "Key Ratios & Capital Efficiency",
     body: "Track historical margins, turnover, ROE/ROA, and leverage to assess fundamental business quality at a glance.",
+    icon: "trending" as const,
   },
 ];
 
@@ -71,6 +74,32 @@ function LogoOrMonogram({ ticker, companyName }: { ticker: string; companyName: 
   );
 }
 
+function CapabilityIcon({ kind }: { kind: "document" | "scale" | "trending" }) {
+  const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  return (
+    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#eff6ff] text-[var(--accent)]">
+      {kind === "document" && (
+        <svg {...common}>
+          <path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
+          <path d="M14 3v4h4" />
+          <path d="M9 13h6M9 16.5h6" />
+        </svg>
+      )}
+      {kind === "scale" && (
+        <svg {...common}>
+          <path d="M5 20h14M8 20V11M12 20V6M16 20v8" />
+        </svg>
+      )}
+      {kind === "trending" && (
+        <svg {...common}>
+          <path d="M4 16l5-5 4 4 7-8" />
+          <path d="M16 7h4v4" />
+        </svg>
+      )}
+    </div>
+  );
+}
+
 export function ValuationExplorer() {
   const [tickerInput, setTickerInput] = useState("");
   const [data, setData] = useState<ValuationPayload | null>(null);
@@ -78,10 +107,36 @@ export function ValuationExplorer() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("financials");
 
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const debounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(async () => {
+      if (!tickerInput.trim()) {
+        setSuggestions([]);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/ticker-search?q=${encodeURIComponent(tickerInput)}`);
+        const json = await res.json();
+        setSuggestions(json.results ?? []);
+        setShowSuggestions(true);
+      } catch {
+        setSuggestions([]);
+      }
+    }, 250);
+    return () => {
+      if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    };
+  }, [tickerInput]);
+
   async function search(symbol?: string) {
     const target = (symbol ?? tickerInput).trim().toUpperCase();
     if (!target) return;
     setTickerInput(target);
+    setShowSuggestions(false);
     setLoading(true);
     setError(null);
     try {
@@ -104,52 +159,101 @@ export function ValuationExplorer() {
 
   return (
     <div>
-      <div className="mb-2 flex gap-2">
-        <input
-          value={tickerInput}
-          onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
-          onKeyDown={(e) => e.key === "Enter" && search()}
-          placeholder="Search by ticker or company name (e.g., AAPL, Microsoft)…"
-          className="mono w-full max-w-[420px] rounded border border-[var(--border)] bg-[var(--panel)] px-3 py-1.5 text-sm uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--muted)]"
-        />
-        <button
-          type="button"
-          onClick={() => search()}
-          disabled={loading}
-          className="rounded bg-[var(--accent)] px-4 py-1.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-        >
-          {loading ? "Loading…" : "Search"}
-        </button>
-      </div>
       {!data && (
-        <p className="mb-6 text-xs text-[var(--muted)]">
-          Coverage: US-listed public companies via official SEC EDGAR filings (10-K).
-        </p>
+        <div className="hero-tint rounded-xl px-6 py-16">
+          <div className="mx-auto flex max-w-[760px] flex-col items-center text-center">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+              Institutional Fundamentals &amp; Comps
+            </p>
+            <h1 className="serif mb-4 text-3xl font-semibold text-[var(--ink)]">Valuation</h1>
+            <p className="mb-8 max-w-lg text-[15px] leading-relaxed text-[var(--muted)]">
+              Direct SEC filing data, standardized financials, and comps-based valuation models
+              for US-listed equities.
+            </p>
+
+            <div className="relative w-full max-w-[520px]">
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <svg
+                    aria-hidden
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                  <input
+                    value={tickerInput}
+                    onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
+                    onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+                    onBlur={() => window.setTimeout(() => setShowSuggestions(false), 150)}
+                    onKeyDown={(e) => e.key === "Enter" && search()}
+                    placeholder="Search by US ticker or company name (e.g., AAPL, Microsoft)…"
+                    className="mono h-12 w-full rounded-[10px] border border-[var(--border)] bg-[var(--panel)] pl-10 pr-3 text-sm uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--muted)]"
+                  />
+                  {showSuggestions && suggestions.length > 0 && (
+                    <div className="card-soft absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden bg-[var(--panel)] text-left shadow-[0_10px_25px_rgba(15,23,42,0.1)]">
+                      {suggestions.map((s) => (
+                        <button
+                          key={s.ticker}
+                          type="button"
+                          onClick={() => search(s.ticker)}
+                          className="flex w-full items-center gap-2 px-4 py-2.5 text-left hover:bg-[var(--panel-hover)]"
+                        >
+                          <span className="mono rounded bg-[var(--panel-hover)] px-1.5 py-0.5 text-xs font-semibold text-[var(--accent)]">
+                            {s.ticker}
+                          </span>
+                          <span className="truncate text-sm text-[var(--ink)]">{s.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => search()}
+                  disabled={loading}
+                  className="h-12 rounded-[10px] bg-[var(--accent)] px-5 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
+                >
+                  {loading ? "Loading…" : "Search"}
+                </button>
+              </div>
+            </div>
+            <p className="mt-3 max-w-md text-[12.5px] text-[var(--muted)]">
+              Coverage: US-listed public companies via official SEC EDGAR filings (10-K).
+              Standardized &amp; unadjusted as-reported data.
+            </p>
+
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                Popular
+              </span>
+              {POPULAR_TICKERS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => search(t)}
+                  className="mono rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {!data && !loading && (
-        <div className="flex flex-col gap-12">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Popular
-            </span>
-            {POPULAR_TICKERS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => search(t)}
-                className="mono rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-
+        <div className="flex flex-col gap-12 pt-12">
           <section>
             <div className="grid gap-4 sm:grid-cols-3">
               {CAPABILITIES.map((c) => (
-                <div key={c.title} className="card-hover border border-[var(--border)] bg-[var(--panel)] p-5">
-                  <h3 className="mb-2 text-sm font-semibold text-[var(--ink)]">{c.title}</h3>
+                <div key={c.title} className="card-soft card-hover bg-[var(--panel)] p-6 leading-[1.6]">
+                  <CapabilityIcon kind={c.icon} />
+                  <h3 className="mb-2 mt-3 text-sm font-semibold text-[var(--ink)]">{c.title}</h3>
                   <p className="text-sm leading-relaxed text-[var(--muted)]">{c.body}</p>
                 </div>
               ))}
@@ -170,16 +274,16 @@ export function ValuationExplorer() {
                   key={r.ticker}
                   type="button"
                   onClick={() => search(r.ticker)}
-                  className="card-hover flex flex-col items-start gap-2 border border-[var(--border)] bg-[var(--panel)] p-5 text-left"
+                  className="card-soft card-hover flex flex-col items-start gap-2 bg-[var(--panel)] p-6 text-left leading-[1.6]"
                 >
                   <div className="flex items-baseline gap-2">
                     <span className="mono text-sm font-semibold text-[var(--ink)]">{r.ticker}</span>
                     <span className="text-sm text-[var(--muted)]">{r.name}</span>
                   </div>
                   <span className="rounded-full bg-[var(--panel-hover)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
-                    {r.sector}
+                    Sector: {r.sector}
                   </span>
-                  <span className="text-xs text-[var(--muted)]">{r.industry}</span>
+                  <span className="text-xs text-[var(--muted)]">Industry: {r.industry}</span>
                   <span className="text-xs text-[var(--muted)]">SEC 10-K filer</span>
                   <ArrowLink>View Model</ArrowLink>
                 </button>
@@ -200,18 +304,18 @@ export function ValuationExplorer() {
       )}
 
       {loading && (
-        <div className="flex flex-col gap-4">
+        <div className="mt-8 flex flex-col gap-4">
           <div className="skeleton h-20 w-full" />
           <div className="skeleton h-10 w-2/3" />
           <div className="skeleton h-64 w-full" />
         </div>
       )}
 
-      {error && <p className="mb-8 text-sm text-[var(--down)]">{error}</p>}
+      {error && <p className="mt-8 text-sm text-[var(--down)]">{error}</p>}
 
       {data && (
         <div className="fade-in-up">
-          <div className="mb-8 flex flex-wrap items-start gap-4 border border-[var(--border)] bg-[var(--panel)] p-6">
+          <div className="card-soft mb-8 flex flex-wrap items-start gap-4 bg-[var(--panel)] p-6">
             <LogoOrMonogram ticker={data.ticker} companyName={data.companyName} />
             <div className="flex-1">
               <div className="flex items-baseline gap-3">

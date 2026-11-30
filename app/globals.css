@@ -78,7 +78,22 @@ textarea:focus-visible {
 }
 .card-hover:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(16, 24, 40, 0.08);
+  box-shadow: 0 6px 20px -2px rgba(10, 37, 64, 0.1);
+  border-color: var(--border-strong);
+}
+
+/* Softer card geometry — subtle border + ambient shadow instead of a flat
+   line, 12px radius throughout this family. */
+.card-soft {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 20px -2px rgba(10, 37, 64, 0.05);
+}
+
+/* Hero gradient tint — a soft vertical fade so white cards lift gently
+   off the page instead of sitting on a flat background. */
+.hero-tint {
+  background: linear-gradient(180deg, #f1f5f9 0%, #f8fafc 100%);
 }
 
 @keyframes fade-in-up {

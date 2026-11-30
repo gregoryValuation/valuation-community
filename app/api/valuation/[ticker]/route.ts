@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { fetchCompanyFinancials, fetchCompanyProfile, fetchSameIndustryTickers } from "@/lib/sec-edgar";
 import { getPriceSeriesForDates, getRegularMarketPrice } from "@/lib/yahoo";
+import { getNasdaqProfile } from "@/lib/nasdaq";
 import { getCompanySummary } from "@/lib/wikipedia";
-import { getSicDivision } from "@/lib/sic-sector";
 import { computeHistoricalRatios } from "@/lib/dcf";
 import {
   computeCostWaterfall,
@@ -31,15 +31,23 @@ export async function GET(
     return NextResponse.json({ error: "No usable financial history found." }, { status: 400 });
   }
 
-  const [pricesAtFiscalYearEnd, currentPrice, profile, description] = await Promise.all([
+  const [pricesAtFiscalYearEnd, currentPrice, secProfile, nasdaqProfile] = await Promise.all([
     getPriceSeriesForDates(matchedTicker, series.fiscalYears),
     getRegularMarketPrice(matchedTicker),
     fetchCompanyProfile(cik),
-    getCompanySummary(companyName),
+    getNasdaqProfile(matchedTicker),
   ]);
 
-  const sameIndustryTickers = profile.sic
-    ? await fetchSameIndustryTickers(profile.sic, matchedTicker)
+  // NASDAQ gives a GICS-equivalent Sector/Industry pair and a company
+  // description — meaningfully finer than SEC's SIC Division grouping, so
+  // it's the primary source; SEC's SIC description and a Wikipedia
+  // summary are the fallback when NASDAQ doesn't cover a ticker.
+  const description = nasdaqProfile.description ?? (await getCompanySummary(companyName));
+  const sector = nasdaqProfile.sector;
+  const industry = nasdaqProfile.industry ?? secProfile.sicDescription;
+
+  const sameIndustryTickers = secProfile.sic
+    ? await fetchSameIndustryTickers(secProfile.sic, matchedTicker)
     : [];
 
   const ratios = computeHistoricalRatios(series);
@@ -51,8 +59,8 @@ export async function GET(
     ticker: matchedTicker,
     companyName,
     description,
-    sector: getSicDivision(profile.sic),
-    industry: profile.sicDescription,
+    sector,
+    industry,
     sameIndustryTickers,
     warnings,
     series,

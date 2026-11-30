@@ -138,6 +138,32 @@ async function tickerLookupMap(): Promise<Map<string, { cik: string; title: stri
   return map;
 }
 
+/**
+ * Ticker/company-name autocomplete for the search box — filters the same
+ * cached ticker map `resolveCik` uses (SEC's full ~10k-filer list), ticker
+ * prefix matches ranked above name substring matches. No per-keystroke
+ * network cost beyond the first call (map is cached module-wide).
+ */
+export async function searchTickers(
+  query: string,
+  limit = 8
+): Promise<{ ticker: string; name: string }[]> {
+  const q = query.trim().toUpperCase();
+  if (!q) return [];
+  const map = await tickerLookupMap();
+  const prefixMatches: { ticker: string; name: string }[] = [];
+  const nameMatches: { ticker: string; name: string }[] = [];
+  for (const [ticker, { title }] of map) {
+    if (ticker.startsWith(q)) {
+      prefixMatches.push({ ticker, name: title });
+    } else if (title.toUpperCase().includes(q)) {
+      nameMatches.push({ ticker, name: title });
+    }
+    if (prefixMatches.length >= limit) break;
+  }
+  return [...prefixMatches, ...nameMatches].slice(0, limit);
+}
+
 export async function resolveCik(
   identifier: string
 ): Promise<{ cik: string; matchedTicker: string; companyName: string } | null> {
