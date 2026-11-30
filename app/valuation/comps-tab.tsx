@@ -26,7 +26,13 @@ function fmtMultiple(v: number | null): string {
   return v == null ? "—" : `${v.toFixed(1)}x`;
 }
 
-export function CompsTab({ targetTicker }: { targetTicker: string }) {
+export function CompsTab({
+  targetTicker,
+  suggestedTickers,
+}: {
+  targetTicker: string;
+  suggestedTickers: string[];
+}) {
   const [compInput, setCompInput] = useState("");
   const [compTickers, setCompTickers] = useState<string[]>([]);
   const [selectedMetrics, setSelectedMetrics] = useState<Set<MetricKey>>(
@@ -39,9 +45,9 @@ export function CompsTab({ targetTicker }: { targetTicker: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function addComp() {
-    const t = compInput.trim().toUpperCase();
-    if (!t || compTickers.includes(t)) return;
+  function addComp(ticker?: string) {
+    const t = (ticker ?? compInput).trim().toUpperCase();
+    if (!t || t === targetTicker.toUpperCase() || compTickers.includes(t)) return;
     setCompTickers([...compTickers, t]);
     setCompInput("");
   }
@@ -124,7 +130,7 @@ export function CompsTab({ targetTicker }: { targetTicker: string }) {
         </label>
         <button
           type="button"
-          onClick={addComp}
+          onClick={() => addComp()}
           className="rounded border border-[var(--border-strong)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--panel-hover)]"
         >
           + Add
@@ -138,6 +144,26 @@ export function CompsTab({ targetTicker }: { targetTicker: string }) {
           {loading ? "Running…" : "Run comps"}
         </button>
       </div>
+
+      {suggestedTickers.length > 0 && (
+        <div className="mb-6 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Same industry
+          </span>
+          {suggestedTickers
+            .filter((t) => !compTickers.includes(t))
+            .map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => addComp(t)}
+                className="mono rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              >
+                + {t}
+              </button>
+            ))}
+        </div>
+      )}
 
       {compTickers.length > 0 && (
         <div className="mb-6 flex flex-wrap gap-2">

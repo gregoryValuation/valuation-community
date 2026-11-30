@@ -9,6 +9,12 @@ export type FiscalSeries = {
   da: (number | null)[];
   capex: (number | null)[];
   operatingCashFlow: (number | null)[];
+  investingCashFlow: (number | null)[];
+  financingCashFlow: (number | null)[];
+  shareBasedCompensation: (number | null)[];
+  dividendsPaid: (number | null)[];
+  shareRepurchases: (number | null)[];
+  netChangeInCash: (number | null)[];
   taxExpense: (number | null)[];
   pretaxIncome: (number | null)[];
   netIncome: (number | null)[];
@@ -46,7 +52,13 @@ export type HistoricalRatios = {
   currentRatio: (number | null)[];
 };
 
-export type CostStructureSegment = { label: string; value: number; pctOfRevenue: number };
+export type WaterfallStep = {
+  label: string;
+  low: number;
+  high: number;
+  isTotal: boolean;
+  delta: number | null;
+};
 
 export type HistoricalMultiples = {
   fiscalYears: string[];
@@ -73,10 +85,13 @@ export type ReturnsAndLeverage = {
 export type ValuationPayload = {
   ticker: string;
   companyName: string;
+  description: string | null;
+  industry: string | null;
+  sameIndustryTickers: string[];
   warnings: string[];
   series: FiscalSeries;
   ratios: HistoricalRatios;
-  costStructure: CostStructureSegment[] | null;
+  costWaterfall: WaterfallStep[] | null;
   historicalMultiples: HistoricalMultiples;
   returnsAndLeverage: ReturnsAndLeverage;
   currentPrice: number | null;

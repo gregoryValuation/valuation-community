@@ -57,6 +57,21 @@ const CONCEPT_TAGS: Record<string, string[]> = {
     "NetCashProvidedByUsedInOperatingActivities",
     "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
   ],
+  investingCashFlow: [
+    "NetCashProvidedByUsedInInvestingActivities",
+    "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations",
+  ],
+  financingCashFlow: [
+    "NetCashProvidedByUsedInFinancingActivities",
+    "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations",
+  ],
+  shareBasedCompensation: ["ShareBasedCompensation"],
+  dividendsPaid: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"],
+  shareRepurchases: ["PaymentsForRepurchaseOfCommonStock"],
+  netChangeInCash: [
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect",
+    "CashAndCashEquivalentsPeriodIncreaseDecrease",
+  ],
   da: [
     "DepreciationDepletionAndAmortization",
     "DepreciationAmortizationAndAccretionNet",
@@ -211,6 +226,12 @@ export type FiscalSeries = {
   da: (number | null)[];
   capex: (number | null)[];
   operatingCashFlow: (number | null)[];
+  investingCashFlow: (number | null)[];
+  financingCashFlow: (number | null)[];
+  shareBasedCompensation: (number | null)[];
+  dividendsPaid: (number | null)[];
+  shareRepurchases: (number | null)[];
+  netChangeInCash: (number | null)[];
   taxExpense: (number | null)[];
   pretaxIncome: (number | null)[];
   netIncome: (number | null)[];
@@ -294,6 +315,18 @@ export async function fetchCompanyFinancials(
       return v == null ? null : -Math.abs(v);
     }),
     operatingCashFlow: fiscalYears.map((fy) => get(concept.operatingCashFlow, fy)),
+    investingCashFlow: fiscalYears.map((fy) => get(concept.investingCashFlow, fy)),
+    financingCashFlow: fiscalYears.map((fy) => get(concept.financingCashFlow, fy)),
+    shareBasedCompensation: fiscalYears.map((fy) => get(concept.shareBasedCompensation, fy)),
+    dividendsPaid: fiscalYears.map((fy) => {
+      const v = get(concept.dividendsPaid, fy);
+      return v == null ? null : -Math.abs(v);
+    }),
+    shareRepurchases: fiscalYears.map((fy) => {
+      const v = get(concept.shareRepurchases, fy);
+      return v == null ? null : -Math.abs(v);
+    }),
+    netChangeInCash: fiscalYears.map((fy) => get(concept.netChangeInCash, fy)),
     taxExpense: fiscalYears.map((fy) => get(concept.taxExpense, fy)),
     pretaxIncome: fiscalYears.map((fy) => get(concept.pretaxIncome, fy)),
     netIncome: fiscalYears.map((fy) => get(concept.netIncome, fy)),
@@ -324,4 +357,79 @@ export async function fetchCompanyFinancials(
   };
 
   return { companyName: companyName || matchedTicker, cik, matchedTicker, series, warnings };
+}
+
+// ---------------------------------------------------------------------------
+// Industry classification (SIC) + same-industry ticker suggestions
+// ---------------------------------------------------------------------------
+
+const SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK";
+const BROWSE_EDGAR_URL = "https://www.sec.gov/cgi-bin/browse-edgar";
+
+export type CompanyProfile = { sic: string | null; sicDescription: string | null };
+
+/** SIC code + description come from SEC's own `submissions` API — the same
+ * classification EDGAR itself files companies under, so "same industry"
+ * suggestions elsewhere reuse this rather than a third-party taxonomy. */
+export async function fetchCompanyProfile(cik: string): Promise<CompanyProfile> {
+  try {
+    const data = (await getJson(`${SUBMISSIONS_URL}${cik}.json`)) as {
+      sic?: string;
+      sicDescription?: string;
+    };
+    return { sic: data.sic ?? null, sicDescription: data.sicDescription ?? null };
+  } catch {
+    return { sic: null, sicDescription: null };
+  }
+}
+
+let reverseTickerMapCache: Map<string, string> | null = null;
+
+async function reverseTickerMap(): Promise<Map<string, string>> {
+  if (reverseTickerMapCache) return reverseTickerMapCache;
+  const forward = await tickerLookupMap();
+  const reverse = new Map<string, string>();
+  for (const [ticker, { cik }] of forward) {
+    if (!reverse.has(cik)) reverse.set(cik, ticker); // first (shortest-sorted) ticker wins
+  }
+  reverseTickerMapCache = reverse;
+  return reverse;
+}
+
+/**
+ * Other currently-tradable tickers SEC files under the same SIC code —
+ * for the Comps tab's "suggested comparables" list. SEC's browse-edgar
+ * listing includes many defunct/delisted filers with no live ticker;
+ * those are silently dropped by the CIK->ticker cross-reference rather
+ * than shown as broken suggestions.
+ */
+export async function fetchSameIndustryTickers(
+  sic: string,
+  excludeTicker: string,
+  limit = 8
+): Promise<string[]> {
+  try {
+    const url = `${BROWSE_EDGAR_URL}?action=getcompany&SIC=${encodeURIComponent(sic)}&type=10-K&dateb=&owner=include&count=100&output=atom`;
+    const res = await fetch(url, {
+      headers: { "User-Agent": userAgent() },
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    const xml = await res.text();
+    const ciks = [...xml.matchAll(/<cik>(\d+)<\/cik>/g)].map((m) => m[1].padStart(10, "0"));
+
+    const reverse = await reverseTickerMap();
+    const exclude = excludeTicker.toUpperCase();
+    const tickers: string[] = [];
+    for (const cik of ciks) {
+      const ticker = reverse.get(cik);
+      if (ticker && ticker !== exclude && !tickers.includes(ticker)) {
+        tickers.push(ticker);
+        if (tickers.length >= limit) break;
+      }
+    }
+    return tickers;
+  } catch {
+    return [];
+  }
 }

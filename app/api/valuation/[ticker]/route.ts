@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { fetchCompanyFinancials } from "@/lib/sec-edgar";
+import { fetchCompanyFinancials, fetchCompanyProfile, fetchSameIndustryTickers } from "@/lib/sec-edgar";
 import { getPriceSeriesForDates, getRegularMarketPrice } from "@/lib/yahoo";
+import { getCompanySummary } from "@/lib/wikipedia";
 import { computeHistoricalRatios } from "@/lib/dcf";
 import {
-  computeCostStructure,
+  computeCostWaterfall,
   computeHistoricalMultiples,
   computeReturnsAndLeverage,
 } from "@/lib/valuation-multiples";
@@ -24,28 +25,37 @@ export async function GET(
     );
   }
 
-  const { series, companyName, matchedTicker, warnings } = financials;
+  const { series, companyName, matchedTicker, cik, warnings } = financials;
   if (series.fiscalYears.length === 0) {
     return NextResponse.json({ error: "No usable financial history found." }, { status: 400 });
   }
 
-  const [pricesAtFiscalYearEnd, currentPrice] = await Promise.all([
+  const [pricesAtFiscalYearEnd, currentPrice, profile, description] = await Promise.all([
     getPriceSeriesForDates(matchedTicker, series.fiscalYears),
     getRegularMarketPrice(matchedTicker),
+    fetchCompanyProfile(cik),
+    getCompanySummary(companyName),
   ]);
 
+  const sameIndustryTickers = profile.sic
+    ? await fetchSameIndustryTickers(profile.sic, matchedTicker)
+    : [];
+
   const ratios = computeHistoricalRatios(series);
-  const costStructure = computeCostStructure(series);
+  const costWaterfall = computeCostWaterfall(series);
   const historicalMultiples = computeHistoricalMultiples(series, pricesAtFiscalYearEnd);
   const returnsAndLeverage = computeReturnsAndLeverage(series);
 
   return NextResponse.json({
     ticker: matchedTicker,
     companyName,
+    description,
+    industry: profile.sicDescription,
+    sameIndustryTickers,
     warnings,
     series,
     ratios,
-    costStructure,
+    costWaterfall,
     historicalMultiples,
     returnsAndLeverage,
     currentPrice,

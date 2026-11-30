@@ -119,14 +119,48 @@ export function FinancialsTab({ series }: { series: FiscalSeries }) {
       )}
 
       {statement === "cashflow" && (
-        <Statement
-          years={years}
-          rows={[
-            { label: "Operating Cash Flow", values: series.operatingCashFlow },
-            { label: "Depreciation & Amortization", values: series.da },
-            { label: "Capital Expenditures", values: series.capex },
-          ]}
-        />
+        <div className="flex flex-col gap-5">
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Operating Activities
+            </p>
+            <Statement
+              years={years}
+              rows={[
+                { label: "Net Income", values: series.netIncome },
+                { label: "Depreciation & Amortization", values: series.da },
+                { label: "Stock-Based Compensation", values: series.shareBasedCompensation },
+                { label: "Operating Cash Flow", values: series.operatingCashFlow },
+              ]}
+            />
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Investing Activities
+            </p>
+            <Statement
+              years={years}
+              rows={[
+                { label: "Capital Expenditures", values: series.capex },
+                { label: "Investing Cash Flow", values: series.investingCashFlow },
+              ]}
+            />
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Financing Activities
+            </p>
+            <Statement
+              years={years}
+              rows={[
+                { label: "Dividends Paid", values: series.dividendsPaid },
+                { label: "Share Repurchases", values: series.shareRepurchases },
+                { label: "Financing Cash Flow", values: series.financingCashFlow },
+              ]}
+            />
+          </div>
+          <Statement years={years} rows={[{ label: "Net Change in Cash", values: series.netChangeInCash }]} />
+        </div>
       )}
     </div>
   );

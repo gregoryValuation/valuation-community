@@ -12,27 +12,47 @@ function divOrNull(a: number | null, b: number | null): number | null {
 }
 
 // ---------------------------------------------------------------------------
-// Cost structure — Revenue -> COGS / R&D / SG&A / EBIT, latest fiscal year
+// Cost waterfall — Revenue -> -COGS -> -R&D -> -SG&A -> EBIT, latest fiscal
+// year, in the bridge-chart form sell-side earnings calls use.
 // ---------------------------------------------------------------------------
 
-export type CostStructureSegment = { label: string; value: number; pctOfRevenue: number };
+export type WaterfallStep = {
+  label: string;
+  // Bar spans [low, high] on the value axis; `isTotal` bars (Revenue,
+  // EBIT) run from 0, "step" bars float between the running subtotals.
+  low: number;
+  high: number;
+  isTotal: boolean;
+  delta: number | null; // null for total bars (no +/- to show)
+};
 
-export function computeCostStructure(s: FiscalSeries): CostStructureSegment[] | null {
+export function computeCostWaterfall(s: FiscalSeries): WaterfallStep[] | null {
   const i = s.fiscalYears.length - 1;
   if (i < 0) return null;
   const revenue = s.revenue[i];
   if (revenue == null || revenue <= 0) return null;
 
-  const candidates: { label: string; value: number | null }[] = [
+  const deductions: { label: string; value: number | null }[] = [
     { label: "COGS", value: s.cogs[i] != null ? Math.abs(s.cogs[i]!) : null },
     { label: "R&D", value: s.researchDevelopment[i] },
     { label: "SG&A", value: s.sga[i] },
-    { label: "Operating Income (EBIT)", value: s.ebit[i] },
   ];
-  const segments = candidates
-    .filter((c): c is { label: string; value: number } => c.value != null)
-    .map((c) => ({ label: c.label, value: c.value, pctOfRevenue: c.value / revenue }));
-  return segments.length > 0 ? segments : null;
+
+  const steps: WaterfallStep[] = [{ label: "Revenue", low: 0, high: revenue, isTotal: true, delta: null }];
+  let running = revenue;
+  for (const d of deductions) {
+    if (d.value == null) continue;
+    const next = running - d.value;
+    steps.push({ label: d.label, low: Math.min(next, running), high: Math.max(next, running), isTotal: false, delta: -d.value });
+    running = next;
+  }
+
+  const ebit = s.ebit[i] ?? running;
+  steps.push({ label: "Operating Income (EBIT)", low: 0, high: ebit, isTotal: true, delta: null });
+
+  // Need at least one deduction step to be a meaningful bridge, not just
+  // "Revenue" and "EBIT" floating with nothing explaining the gap.
+  return steps.length > 2 ? steps : null;
 }
 
 // ---------------------------------------------------------------------------

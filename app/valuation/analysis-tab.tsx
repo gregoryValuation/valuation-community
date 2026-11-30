@@ -1,11 +1,11 @@
 "use client";
 
-import { CostStructureDonut } from "./cost-structure-donut";
+import { CostWaterfall } from "./cost-waterfall";
 import { RevenueGrowthChart, SingleLineChart, CHART_BLUE, CHART_GREEN, CHART_RED } from "./trend-chart";
 import type {
   FiscalSeries,
   HistoricalRatios,
-  CostStructureSegment,
+  WaterfallStep,
   HistoricalMultiples,
   ReturnsAndLeverage,
 } from "./types";
@@ -56,13 +56,13 @@ function RatioChart({
 export function AnalysisTab({
   series,
   ratios,
-  costStructure,
+  costWaterfall,
   historicalMultiples,
   returnsAndLeverage,
 }: {
   series: FiscalSeries;
   ratios: HistoricalRatios;
-  costStructure: CostStructureSegment[] | null;
+  costWaterfall: WaterfallStep[] | null;
   historicalMultiples: HistoricalMultiples;
   returnsAndLeverage: ReturnsAndLeverage;
 }) {
@@ -74,10 +74,10 @@ export function AnalysisTab({
     <div className="flex flex-col gap-10">
       <section>
         <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Cost Structure (latest fiscal year)
+          Cost Walk (latest fiscal year)
         </div>
-        {costStructure ? (
-          <CostStructureDonut segments={costStructure} />
+        {costWaterfall ? (
+          <CostWaterfall steps={costWaterfall} />
         ) : (
           <p className="text-sm text-[var(--muted)]">
             Not available — this company doesn&apos;t report EBIT or R&amp;D/SG&amp;A under

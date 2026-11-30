@@ -6,7 +6,7 @@ import { createChart, LineSeries, HistogramSeries, ColorType, type IChartApi } f
 // Validated via the dataviz skill's palette checker against the site's
 // light surface (#f5f6f8) — single-series charts each use one of these,
 // so no categorical adjacent-pair concern; the donut (multiple segments
-// at once) uses the full validated 4-hue set in cost-structure-donut.tsx.
+// at once) uses its own validated blue/red pair in cost-waterfall.tsx.
 export const CHART_BLUE = "#2a78d6";
 export const CHART_GREEN = "#008300";
 export const CHART_RED = "#e34948";
