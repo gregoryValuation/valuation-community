@@ -47,11 +47,20 @@ export async function GET(
       getBeta(matchedTicker),
     ]);
 
-  // NASDAQ gives a GICS-equivalent Sector/Industry pair and a company
-  // description — meaningfully finer than SEC's SIC Division grouping, so
-  // it's the primary source; SEC's SIC description and a Wikipedia
-  // summary are the fallback when NASDAQ doesn't cover a ticker.
-  const description = nasdaqProfile.description ?? (await getCompanySummary(companyName));
+  // NASDAQ gives a GICS-equivalent Sector/Industry pair — meaningfully
+  // finer than SEC's SIC Division grouping — so it's the primary source
+  // for classification; SEC's SIC description is the fallback when NASDAQ
+  // doesn't cover a ticker.
+  //
+  // For the narrative description, Wikipedia goes first instead: its
+  // article is resolved by an exact title match against the company's own
+  // SEC-registered name, so it's reliably about the parent public company.
+  // NASDAQ's free-text `CompanyDescription` field has no such guarantee —
+  // confirmed via GS, where it currently describes a subsidiary (Goldman
+  // Sachs Asset Management) rather than The Goldman Sachs Group itself.
+  // NASDAQ's description is kept only as a fallback for tickers with no
+  // Wikipedia page (recent IPOs, smaller companies).
+  const description = (await getCompanySummary(companyName)) ?? nasdaqProfile.description;
   const sector = nasdaqProfile.sector;
   const industry = nasdaqProfile.industry ?? secProfile.sicDescription;
 
