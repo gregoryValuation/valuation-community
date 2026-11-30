@@ -19,9 +19,33 @@ function fmtMoney(v: number): string {
   return `${sign}$${abs.toFixed(0)}`;
 }
 
+/** Greedy word-wrap for the x-axis labels — SVG `<text>` doesn't wrap on
+ * its own, and 7 narrow bars made longer labels (e.g. "Other Income / Net
+ * Interest") overlap their neighbors as one line. Prefers splitting on
+ * " / " first (a natural break already in the label), then wraps by word
+ * within a character budget. */
+function wrapLabel(label: string, maxChars = 13): string[] {
+  const segments = label.includes(" / ") ? label.split(" / ") : [label];
+  const lines: string[] = [];
+  for (const seg of segments) {
+    let current = "";
+    for (const word of seg.split(" ")) {
+      const next = current ? `${current} ${word}` : word;
+      if (next.length > maxChars && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = next;
+      }
+    }
+    if (current) lines.push(current);
+  }
+  return lines;
+}
+
 export function CostWaterfall({ steps, height = 320 }: { steps: Step[]; height?: number }) {
   const width = 640;
-  const padding = { top: 32, right: 16, bottom: 36, left: 16 };
+  const padding = { top: 32, right: 16, bottom: 44, left: 16 };
   const plotW = width - padding.left - padding.right;
   const plotH = height - padding.top - padding.bottom;
 
@@ -75,15 +99,18 @@ export function CostWaterfall({ steps, height = 320 }: { steps: Step[]; height?:
                 >
                   {s.kind === "total" ? fmtMoney(s.high) : fmtMoney(s.delta ?? 0)}
                 </text>
-                <text
-                  x={x + barW / 2}
-                  y={plotH + 18}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fill="#5b6472"
-                >
-                  {s.label}
-                </text>
+                {wrapLabel(s.label).map((line, li) => (
+                  <text
+                    key={li}
+                    x={x + barW / 2}
+                    y={plotH + 18 + li * 11}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fill="#5b6472"
+                  >
+                    {line}
+                  </text>
+                ))}
               </g>
             );
           })}

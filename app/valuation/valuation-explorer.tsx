@@ -5,6 +5,7 @@ import type { ValuationPayload } from "./types";
 import { FinancialsTab } from "./financials-tab";
 import { AnalysisTab } from "./analysis-tab";
 import { CompsTab } from "./comps-tab";
+import { SingleLineChart, CHART_BLUE } from "./trend-chart";
 
 type TabKey = "financials" | "analysis" | "comps";
 type Suggestion = { ticker: string; name: string };
@@ -44,6 +45,27 @@ function logoUrl(ticker: string) {
 
 function lastValue(values: (number | null)[]): number | null {
   return [...values].reverse().find((v) => v != null) ?? null;
+}
+
+function fmtMultiple(v: number | null): string {
+  return v == null ? "—" : `${v.toFixed(1)}x`;
+}
+
+function fmtMarketCap(v: number | null): string {
+  if (v == null) return "—";
+  if (v >= 1e12) return `$${(v / 1e12).toFixed(2)}T`;
+  if (v >= 1e9) return `$${(v / 1e9).toFixed(1)}B`;
+  if (v >= 1e6) return `$${(v / 1e6).toFixed(1)}M`;
+  return `$${v.toFixed(0)}`;
+}
+
+function KpiTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg bg-[var(--panel-hover)] px-3 py-2 text-center">
+      <p className="mono text-sm font-semibold text-[var(--ink)]">{value}</p>
+      <p className="text-[10.5px] text-[var(--muted)]">{label}</p>
+    </div>
+  );
 }
 
 function ArrowLink({ children }: { children: React.ReactNode }) {
@@ -104,17 +126,21 @@ function CapabilityIcon({ kind }: { kind: "document" | "scale" | "trending" }) {
   );
 }
 
-/** Live AAPL snapshot for the "Model Output Preview" card — fetched once
- * on mount (one extra load per landing-page view, not per keystroke), so
- * the preview card shows real numbers rather than invented placeholders.
- * The range gauge uses AAPL's own trailing EV/EBITDA range, not a
- * peer-comps range — labeled accordingly rather than overclaiming. */
+const PREVIEW_TICKER = "MSFT";
+
+/** Live snapshot for the "Model Output Preview" card — fetched once on
+ * mount (one extra load per landing-page view, not per keystroke), so the
+ * preview card shows real numbers rather than invented placeholders. Uses
+ * a different ticker than the Sample Reports section below (AAPL) so the
+ * landing page isn't repeating the same company twice. The range gauge
+ * uses the company's own trailing EV/EBITDA range, not a peer-comps
+ * range — labeled accordingly rather than overclaiming. */
 function ModelOutputPreview({ onOpen }: { onOpen: () => void }) {
   const [preview, setPreview] = useState<ValuationPayload | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/valuation/AAPL")
+    fetch(`/api/valuation/${PREVIEW_TICKER}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (!cancelled) setPreview(json);
@@ -206,7 +232,7 @@ function ModelOutputPreview({ onOpen }: { onOpen: () => void }) {
         onClick={onOpen}
         className="h-[42px] w-full rounded-lg bg-[var(--accent)] text-sm font-semibold text-white hover:opacity-90"
       >
-        Open AAPL Model →
+        Open {PREVIEW_TICKER} Model →
       </button>
     </div>
   );
@@ -376,7 +402,7 @@ export function ValuationExplorer() {
             </div>
           </div>
 
-          <ModelOutputPreview onOpen={() => search("AAPL")} />
+          <ModelOutputPreview onOpen={() => search(PREVIEW_TICKER)} />
         </div>
       )}
 
@@ -447,38 +473,73 @@ export function ValuationExplorer() {
 
       {data && (
         <div className="fade-in-up">
-          <div className="card-soft mb-8 flex flex-wrap items-start gap-4 bg-[var(--panel)] p-6">
-            <LogoOrMonogram ticker={data.ticker} companyName={data.companyName} />
-            <div className="flex-1">
-              <div className="flex items-baseline gap-3">
-                <h2 className="serif text-xl font-semibold text-[var(--ink)]">{data.companyName}</h2>
-                <span className="mono text-sm text-[var(--muted)]">{data.ticker}</span>
-                {data.currentPrice != null && (
-                  <span className="mono text-sm text-[var(--ink)]">${data.currentPrice.toFixed(2)}</span>
-                )}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {data.sector && (
-                  <span className="rounded-full bg-[var(--panel-hover)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
-                    Sector: {data.sector}
-                  </span>
-                )}
-                {data.industry && (
-                  <span className="rounded-full bg-[var(--panel-hover)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
-                    Industry: {data.industry}
-                  </span>
-                )}
+          <div className="card-soft mb-8 grid gap-6 bg-[var(--panel)] p-6 sm:grid-cols-2">
+            {/* Left half: identity + business description */}
+            <div>
+              <div className="mb-3 flex items-start gap-4">
+                <LogoOrMonogram ticker={data.ticker} companyName={data.companyName} />
+                <div>
+                  <div className="flex items-baseline gap-3">
+                    <h2 className="serif text-xl font-semibold text-[var(--ink)]">{data.companyName}</h2>
+                    <span className="mono text-sm text-[var(--muted)]">{data.ticker}</span>
+                  </div>
+                  {data.currentPrice != null && (
+                    <span className="mono text-sm text-[var(--ink)]">${data.currentPrice.toFixed(2)}</span>
+                  )}
+                </div>
               </div>
               {data.description && (
-                <p className="mt-3 max-w-3xl text-sm leading-relaxed text-[var(--muted)]">
-                  {data.description}
-                </p>
+                <p className="text-sm leading-relaxed text-[var(--muted)]">{data.description}</p>
               )}
               {data.warnings.map((w, i) => (
-                <p key={i} className="mt-1 text-xs text-[var(--muted)]">
+                <p key={i} className="mt-2 text-xs text-[var(--muted)]">
                   {w}
                 </p>
               ))}
+            </div>
+
+            {/* Right half: classification + KPIs on top, price trend below */}
+            <div className="flex flex-col gap-4">
+              <div>
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {data.sector && (
+                    <span className="rounded-full bg-[var(--panel-hover)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
+                      Sector: {data.sector}
+                    </span>
+                  )}
+                  {data.industry && (
+                    <span className="rounded-full bg-[var(--panel-hover)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
+                      Industry: {data.industry}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  <KpiTile label="P / E" value={fmtMultiple(lastValue(data.historicalMultiples.pe))} />
+                  <KpiTile label="P / S" value={fmtMultiple(lastValue(data.historicalMultiples.ps))} />
+                  <KpiTile
+                    label="Market Cap"
+                    value={fmtMarketCap(
+                      data.currentPrice != null
+                        ? data.currentPrice * (lastValue(data.series.dilutedShares) ?? 0) || null
+                        : null
+                    )}
+                  />
+                  <KpiTile label="Beta (2Y)" value={data.beta != null ? data.beta.toFixed(2) : "—"} />
+                </div>
+              </div>
+              <div className="flex-1 border border-[var(--border)] bg-[var(--background)] p-2">
+                {data.priceHistory.length > 0 ? (
+                  <SingleLineChart
+                    data={data.priceHistory.map((p) => ({ time: p.date, value: p.close }))}
+                    color={CHART_BLUE}
+                    height={140}
+                  />
+                ) : (
+                  <div className="flex h-[140px] items-center justify-center text-xs text-[var(--muted)]">
+                    Price history unavailable
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 

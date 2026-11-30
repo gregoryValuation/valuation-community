@@ -96,6 +96,8 @@ export type ValuationPayload = {
   historicalMultiples: HistoricalMultiples;
   returnsAndLeverage: ReturnsAndLeverage;
   currentPrice: number | null;
+  beta: number | null;
+  priceHistory: { date: string; close: number }[];
 };
 
 export type CompSnapshot = {

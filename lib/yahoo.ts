@@ -144,6 +144,49 @@ export async function getPriceSeriesForDates(
 }
 
 /**
+ * Beta via the textbook definition — covariance of daily returns with the
+ * S&P 500's over the trailing ~2 years, divided by the market's variance —
+ * computed from the same adjusted-close series already used elsewhere in
+ * this file. Real, not fabricated: Yahoo's own beta field now sits behind
+ * an auth crumb the chart endpoint doesn't need (see `getQuoteSummary`).
+ */
+export async function getBeta(symbol: string): Promise<number | null> {
+  const start = new Date();
+  start.setFullYear(start.getFullYear() - 2);
+  const startDate = start.toISOString().slice(0, 10);
+
+  const [stock, market] = await Promise.all([
+    getDailyAdjustedClose(symbol, startDate),
+    getDailyAdjustedClose("^GSPC", startDate),
+  ]);
+  if (!stock || !market || stock.length < 30 || market.length < 30) return null;
+
+  const marketByDate = new Map(market.map((p) => [p.date, p.close]));
+  const pairs: { s: number; m: number }[] = [];
+  for (let i = 1; i < stock.length; i++) {
+    const prevM = marketByDate.get(stock[i - 1].date);
+    const curM = marketByDate.get(stock[i].date);
+    if (prevM == null || curM == null || prevM === 0 || stock[i - 1].close === 0) continue;
+    pairs.push({
+      s: stock[i].close / stock[i - 1].close - 1,
+      m: curM / prevM - 1,
+    });
+  }
+  if (pairs.length < 30) return null;
+
+  const meanS = pairs.reduce((sum, p) => sum + p.s, 0) / pairs.length;
+  const meanM = pairs.reduce((sum, p) => sum + p.m, 0) / pairs.length;
+  let covariance = 0;
+  let varianceM = 0;
+  for (const p of pairs) {
+    covariance += (p.s - meanS) * (p.m - meanM);
+    varianceM += (p.m - meanM) ** 2;
+  }
+  if (varianceM === 0) return null;
+  return covariance / varianceM;
+}
+
+/**
  * Current price via the chart endpoint's `meta` block — more reliable than
  * `quoteSummary` (which Yahoo has increasingly gated behind a crumb/cookie),
  * same endpoint `lookupSymbol` already calls successfully.

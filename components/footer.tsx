@@ -7,9 +7,8 @@ export function Footer() {
           {" — Independent Fundamental Research & Valuation Tools · "}
           © {new Date().getFullYear()}. All rights reserved.
         </p>
-        <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[var(--muted)]">
-          Disclaimer: for informational and educational purposes only — not investment, financial,
-          or legal advice. Views expressed by Community uploaders are their own.
+        <p className="mt-1 whitespace-nowrap text-xs leading-relaxed text-[var(--muted)]">
+          Disclaimer: informational/educational only, not investment advice. Community uploaders&apos; views are their own.
         </p>
       </div>
     </footer>

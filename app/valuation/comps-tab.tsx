@@ -112,9 +112,7 @@ export function CompsTab({
   return (
     <div>
       <p className="mb-6 text-sm text-[var(--muted)]">
-        Build a peer group using US-listed comparable companies (SEC filers only), select
-        valuation multiples, and customize target multiples (defaults to peer group median, fully
-        editable) to calculate implied share price.
+        Pick US-listed peer companies, adjust the multiples, and see the implied valuation.
       </p>
 
       <div className="mb-6 border border-[var(--border)] bg-[var(--panel-hover)] p-5">

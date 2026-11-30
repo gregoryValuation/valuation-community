@@ -114,10 +114,10 @@ export function AnalysisTab({
       </section>
 
       <section>
-        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div className="mb-3 text-xs font-semibold tracking-wider text-[var(--muted)]">
           Revenue &amp; YoY Growth
         </div>
-        <div className="mb-2 flex items-center gap-6 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div className="mb-2 flex items-center gap-6 text-xs font-semibold tracking-wider text-[var(--muted)]">
           <span className="flex items-center gap-2">
             <span aria-hidden className="inline-block h-[2px] w-4" style={{ background: CHART_BLUE }} />
             Revenue
