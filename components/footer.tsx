@@ -4,7 +4,8 @@ export function Footer() {
       <div className="mx-auto max-w-[1280px] px-14">
         <p className="text-xs leading-relaxed text-[var(--muted)]">
           Disclaimer: informational/educational only, not investment advice. Community
-          uploaders&apos; views are their own. ·{" "}
+          uploaders&apos; views are their own.
+          <br />
           <span className="serif font-semibold text-[var(--ink)]">Valuation Community</span>
           {" · © "}
           {new Date().getFullYear()}. All rights reserved. · Charts powered by{" "}
