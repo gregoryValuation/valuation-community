@@ -8,7 +8,7 @@ export default function LabPage() {
         <span className="section-rule" />
       </div>
 
-      <p className="mb-10 max-w-xl text-sm text-[var(--muted)]">
+      <p className="mb-10 text-sm text-[var(--muted)]">
         Step into the seat of a portfolio manager. Construct a custom
         multi-asset allocation across US and Australian equities, replay
         daily historical market performance, pause at any inflection point
