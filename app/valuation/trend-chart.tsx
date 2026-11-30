@@ -18,16 +18,28 @@ const CHART_BORDER = "#dee3e9";
 
 type LinePoint = { time: string; value: number | null };
 
+function hexToRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 /** A single-series sparkline-style trend chart — used for the grid of
- * ratio/multiple trend charts in the Analysis tab. */
+ * ratio/multiple trend charts in the Analysis tab, and (with `autoSize`)
+ * for the price-history chart in the company overview card, where the
+ * available height is set by its flex/grid siblings rather than a fixed
+ * pixel value. */
 export function SingleLineChart({
   data,
   color = CHART_BLUE,
   height = 160,
+  autoSize = false,
 }: {
   data: LinePoint[];
   color?: string;
   height?: number;
+  autoSize?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -35,8 +47,7 @@ export function SingleLineChart({
   useEffect(() => {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
-      height,
-      autoSize: false,
+      ...(autoSize ? { autoSize: true } : { height, autoSize: false }),
       layout: { background: { type: ColorType.Solid, color: CHART_BG }, textColor: CHART_TEXT, attributionLogo: false },
       grid: { vertLines: { color: CHART_GRID }, horzLines: { color: CHART_GRID } },
       rightPriceScale: { borderColor: CHART_BORDER },
@@ -50,6 +61,14 @@ export function SingleLineChart({
     );
     chart.timeScale().fitContent();
 
+    // autoSize handles its own width tracking via ResizeObserver; the
+    // fixed-height mode still only needs to follow width changes.
+    if (autoSize) {
+      return () => {
+        chart.remove();
+        chartRef.current = null;
+      };
+    }
     const handleResize = () => {
       if (containerRef.current) chart.applyOptions({ width: containerRef.current.clientWidth });
     };
@@ -61,21 +80,29 @@ export function SingleLineChart({
       chartRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(data), color, height]);
+  }, [JSON.stringify(data), color, height, autoSize]);
 
-  return <div ref={containerRef} className="w-full" />;
+  return <div ref={containerRef} className={autoSize ? "h-full w-full" : "w-full"} />;
 }
 
-/** Revenue (bars, pane 0) + YoY growth % (line, pane 1) sharing one time
- * axis — two panes instead of a dual-axis combo chart, per the dataviz
- * skill's "never one dual-axis plot" rule. */
+/** Revenue + Net Income (overlaid translucent bars, pane 0, same $ axis —
+ * color follows the entity: blue for Revenue, green for Net Income,
+ * carried through to the matching YoY line below) + both series' YoY
+ * growth % (two lines, pane 1) sharing one time axis — two panes instead
+ * of a dual-axis combo chart, per the dataviz skill's "never one
+ * dual-axis plot" rule. Colors validated as a categorical pair via the
+ * dataviz skill's palette checker against the light surface. */
 export function RevenueGrowthChart({
   revenue,
-  growthPct,
+  netIncome,
+  revenueYoyPct,
+  netIncomeYoyPct,
   height = 340,
 }: {
   revenue: LinePoint[];
-  growthPct: LinePoint[];
+  netIncome: LinePoint[];
+  revenueYoyPct: LinePoint[];
+  netIncomeYoyPct: LinePoint[];
   height?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -95,16 +122,30 @@ export function RevenueGrowthChart({
 
     const revenueSeries = chart.addSeries(
       HistogramSeries,
-      { color: CHART_BLUE, priceFormat: { type: "volume" } },
+      { color: hexToRgba(CHART_BLUE, 0.45), priceFormat: { type: "volume" } },
       0
     );
     revenueSeries.setData(
       revenue.filter((d): d is { time: string; value: number } => d.value != null)
     );
 
-    const growthSeries = chart.addSeries(LineSeries, { color: CHART_GREEN, lineWidth: 2 }, 1);
-    growthSeries.setData(
-      growthPct.filter((d): d is { time: string; value: number } => d.value != null)
+    const netIncomeSeries = chart.addSeries(
+      HistogramSeries,
+      { color: hexToRgba(CHART_GREEN, 0.65), priceFormat: { type: "volume" } },
+      0
+    );
+    netIncomeSeries.setData(
+      netIncome.filter((d): d is { time: string; value: number } => d.value != null)
+    );
+
+    const revenueGrowthSeries = chart.addSeries(LineSeries, { color: CHART_BLUE, lineWidth: 2 }, 1);
+    revenueGrowthSeries.setData(
+      revenueYoyPct.filter((d): d is { time: string; value: number } => d.value != null)
+    );
+
+    const netIncomeGrowthSeries = chart.addSeries(LineSeries, { color: CHART_GREEN, lineWidth: 2 }, 1);
+    netIncomeGrowthSeries.setData(
+      netIncomeYoyPct.filter((d): d is { time: string; value: number } => d.value != null)
     );
 
     chart.timeScale().fitContent();
@@ -120,7 +161,7 @@ export function RevenueGrowthChart({
       chartRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(revenue), JSON.stringify(growthPct), height]);
+  }, [JSON.stringify(revenue), JSON.stringify(netIncome), JSON.stringify(revenueYoyPct), JSON.stringify(netIncomeYoyPct), height]);
 
   return <div ref={containerRef} className="w-full" />;
 }

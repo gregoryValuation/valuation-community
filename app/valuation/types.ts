@@ -39,9 +39,12 @@ export type FiscalSeries = {
 export type HistoricalRatios = {
   fiscalYears: string[];
   revenueYoyPct: (number | null)[];
+  netIncomeYoyPct: (number | null)[];
   grossMarginPct: (number | null)[];
   ebitMarginPct: (number | null)[];
   netMarginPct: (number | null)[];
+  ebitdaMarginPct: (number | null)[];
+  fcffMarginPct: (number | null)[];
   daPctRevenue: (number | null)[];
   capexPctRevenue: (number | null)[];
   effectiveTaxRatePct: (number | null)[];

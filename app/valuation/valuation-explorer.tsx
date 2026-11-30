@@ -314,9 +314,6 @@ export function ValuationExplorer() {
       {!data && (
         <div className="grid gap-10 py-10 sm:grid-cols-[1.35fr_1fr] sm:items-center">
           <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
-              Institutional Fundamentals &amp; Comps
-            </p>
             <h1 className="serif mb-3 text-[40px] font-bold leading-tight text-[var(--ink)]">Valuation</h1>
             <p className="mb-7 max-w-[540px] text-[15.5px] leading-[1.6] text-[var(--muted)]">
               Direct SEC filing data, standardized financials, and comps-based valuation models
@@ -453,7 +450,7 @@ export function ValuationExplorer() {
 
           <section className="border-t border-[var(--border)] pt-10">
             <p className="mb-2 text-sm font-semibold text-[var(--ink)]">Data Coverage &amp; Methodology</p>
-            <p className="max-w-3xl text-sm leading-relaxed text-[var(--muted)]">
+            <p className="text-sm leading-relaxed text-[var(--muted)]">
               All historical financial data is sourced directly from official U.S. Securities and
               Exchange Commission (SEC) XBRL filings (10-K) and reflects whatever a company has
               filed. Comps-based valuation outputs are generated from standardized fundamental
@@ -527,15 +524,15 @@ export function ValuationExplorer() {
                   <KpiTile label="Beta (2Y)" value={data.beta != null ? data.beta.toFixed(2) : "—"} />
                 </div>
               </div>
-              <div className="flex-1 border border-[var(--border)] bg-[var(--background)] p-2">
+              <div className="flex min-h-[140px] flex-1 flex-col border border-[var(--border)] bg-[var(--background)] p-2">
                 {data.priceHistory.length > 0 ? (
                   <SingleLineChart
                     data={data.priceHistory.map((p) => ({ time: p.date, value: p.close }))}
                     color={CHART_BLUE}
-                    height={140}
+                    autoSize
                   />
                 ) : (
-                  <div className="flex h-[140px] items-center justify-center text-xs text-[var(--muted)]">
+                  <div className="flex flex-1 items-center justify-center text-xs text-[var(--muted)]">
                     Price history unavailable
                   </div>
                 )}

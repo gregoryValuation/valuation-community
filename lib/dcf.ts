@@ -61,9 +61,12 @@ export function safeAvg(values: (number | null)[], lastN = 3): number | null {
 export type HistoricalRatios = {
   fiscalYears: string[];
   revenueYoyPct: (number | null)[];
+  netIncomeYoyPct: (number | null)[];
   grossMarginPct: (number | null)[];
   ebitMarginPct: (number | null)[];
   netMarginPct: (number | null)[];
+  ebitdaMarginPct: (number | null)[];
+  fcffMarginPct: (number | null)[];
   daPctRevenue: (number | null)[];
   capexPctRevenue: (number | null)[];
   effectiveTaxRatePct: (number | null)[];
@@ -89,6 +92,11 @@ export function computeHistoricalRatios(s: FiscalSeries): HistoricalRatios {
     i === 0 || v == null || s.revenue[i - 1] == null || s.revenue[i - 1] === 0
       ? null
       : v / s.revenue[i - 1]! - 1
+  );
+  const netIncomeYoyPct = s.netIncome.map((v, i) =>
+    i === 0 || v == null || s.netIncome[i - 1] == null || s.netIncome[i - 1] === 0
+      ? null
+      : v / s.netIncome[i - 1]! - 1
   );
   const grossMarginPct = s.revenue.map((rev, i) => {
     const gp = s.grossProfit[i] ?? (s.cogs[i] != null && rev != null ? rev - s.cogs[i]! : null);
@@ -129,12 +137,39 @@ export function computeHistoricalRatios(s: FiscalSeries): HistoricalRatios {
   });
   const currentRatio = s.currentAssets.map((ca, i) => divOrNull(ca, s.currentLiabilities[i]));
 
+  // EBITDA = EBIT + D&A, both already-fetched official figures — real, not
+  // estimated.
+  const ebitdaMarginPct = s.ebit.map((ebit, i) => {
+    if (ebit == null || s.da[i] == null) return null;
+    return divOrNull(ebit + s.da[i]!, s.revenue[i]);
+  });
+
+  // Unlevered FCFF = NOPAT + D&A - Capex - ΔNWC, built entirely from
+  // figures already derived above (EBIT, the effective tax rate, D&A,
+  // Capex, ΔNWC) — null (not guessed) for any year missing one of them,
+  // e.g. a loss year where the effective tax rate isn't meaningful.
+  const fcffMarginPct = s.ebit.map((ebit, i) => {
+    const taxRate = effectiveTaxRatePct[i];
+    const da = s.da[i];
+    const capex = s.capex[i];
+    const deltaNwc = i === 0 || nwc[i] == null || nwc[i - 1] == null ? null : nwc[i]! - nwc[i - 1]!;
+    if (ebit == null || taxRate == null || da == null || capex == null || deltaNwc == null) {
+      return null;
+    }
+    const nopat = ebit * (1 - taxRate);
+    const fcff = nopat + da - Math.abs(capex) - deltaNwc;
+    return divOrNull(fcff, s.revenue[i]);
+  });
+
   return {
     fiscalYears: s.fiscalYears,
     revenueYoyPct,
+    netIncomeYoyPct,
     grossMarginPct,
     ebitMarginPct,
     netMarginPct,
+    ebitdaMarginPct,
+    fcffMarginPct,
     daPctRevenue,
     capexPctRevenue,
     effectiveTaxRatePct,
