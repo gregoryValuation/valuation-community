@@ -37,7 +37,7 @@ export function SingleLineChart({
     const chart = createChart(containerRef.current, {
       height,
       autoSize: false,
-      layout: { background: { type: ColorType.Solid, color: CHART_BG }, textColor: CHART_TEXT },
+      layout: { background: { type: ColorType.Solid, color: CHART_BG }, textColor: CHART_TEXT, attributionLogo: false },
       grid: { vertLines: { color: CHART_GRID }, horzLines: { color: CHART_GRID } },
       rightPriceScale: { borderColor: CHART_BORDER },
       timeScale: { borderColor: CHART_BORDER },
@@ -86,7 +86,7 @@ export function RevenueGrowthChart({
     const chart = createChart(containerRef.current, {
       height,
       autoSize: false,
-      layout: { background: { type: ColorType.Solid, color: CHART_BG }, textColor: CHART_TEXT },
+      layout: { background: { type: ColorType.Solid, color: CHART_BG }, textColor: CHART_TEXT, attributionLogo: false },
       grid: { vertLines: { color: CHART_GRID }, horzLines: { color: CHART_GRID } },
       rightPriceScale: { borderColor: CHART_BORDER },
       timeScale: { borderColor: CHART_BORDER },

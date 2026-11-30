@@ -279,6 +279,7 @@ export function PortfolioLab() {
       layout: {
         background: { type: ColorType.Solid, color: "#ffffff" },
         textColor: "#5b6472",
+        attributionLogo: false,
       },
       grid: {
         vertLines: { color: "#eef1f5" },
@@ -366,7 +367,7 @@ export function PortfolioLab() {
               key={p.label}
               type="button"
               onClick={() => applyPreset(p)}
-              className="mono rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              className="mono rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
             >
               {p.label}
             </button>
@@ -437,7 +438,7 @@ export function PortfolioLab() {
               type="button"
               disabled={loading || !draftHoldings.every((h) => h.symbol.trim())}
               onClick={continueFromPause}
-              className="mt-4 rounded bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[var(--background)] hover:opacity-90 disabled:opacity-50"
+              className="mt-4 rounded-[10px] bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
             >
               {loading ? "Applying…" : "Continue ▶"}
             </button>
@@ -468,7 +469,7 @@ export function PortfolioLab() {
             type="button"
             disabled={!canPlay || loading}
             onClick={play}
-            className="rounded bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[var(--background)] hover:opacity-90 disabled:opacity-50"
+            className="rounded-[10px] bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
           >
             {loading ? "Loading…" : "▶ Play"}
           </button>
@@ -478,7 +479,7 @@ export function PortfolioLab() {
       {error && <p className="mb-8 text-sm text-[var(--down)]">{error}</p>}
 
       {result && (
-        <div>
+        <div className="fade-in-up">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-6 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
               <span className="flex items-center gap-2">

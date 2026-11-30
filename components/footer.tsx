@@ -10,6 +10,18 @@ export function Footer() {
         <p className="mt-1 whitespace-nowrap text-xs leading-relaxed text-[var(--muted)]">
           Disclaimer: informational/educational only, not investment advice. Community uploaders&apos; views are their own.
         </p>
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          Charts powered by{" "}
+          <a
+            href="https://www.tradingview.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-[var(--accent)]"
+          >
+            TradingView
+          </a>
+          &apos;s Lightweight Charts.
+        </p>
       </div>
     </footer>
   );

@@ -1,16 +1,8 @@
-import Link from "next/link";
 import { PortfolioLab } from "./lab-builder";
 
 export default function LabPage() {
   return (
-    <div className="mx-auto max-w-3xl px-6 py-16">
-      <Link
-        href="/"
-        className="mb-6 inline-block text-sm font-semibold text-[var(--muted)] hover:text-[var(--accent)]"
-      >
-        ← Back
-      </Link>
-
+    <div className="mx-auto max-w-[1280px] px-14 py-10">
       <div className="mb-3 section-title-row">
         <div className="section-eyebrow">Portfolio Lab</div>
         <span className="section-rule" />
