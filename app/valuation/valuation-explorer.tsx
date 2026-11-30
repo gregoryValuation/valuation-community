@@ -6,6 +6,7 @@ import { FinancialsTab } from "./financials-tab";
 import { AnalysisTab } from "./analysis-tab";
 import { CompsTab } from "./comps-tab";
 import { SingleLineChart, CHART_BLUE } from "./trend-chart";
+import { IndexComparisonChart } from "./index-comparison-chart";
 
 type TabKey = "financials" | "analysis" | "comps";
 type Suggestion = { ticker: string; name: string };
@@ -28,14 +29,14 @@ const CAPABILITIES = [
     icon: "document" as const,
   },
   {
-    title: "Comps-Based Valuation",
-    body: "Build a peer group from US-listed companies, choose your multiples (P/E, P/B, EV/EBITDA and more), and get an implied share price you control.",
-    icon: "scale" as const,
-  },
-  {
     title: "Key Ratios & Capital Efficiency",
     body: "Track historical margins, turnover, ROE/ROA, and leverage to assess fundamental business quality at a glance.",
     icon: "trending" as const,
+  },
+  {
+    title: "Comps-Based Valuation",
+    body: "Build a peer group from US-listed companies, choose your multiples (P/E, P/B, EV/EBITDA and more), and get an implied share price you control.",
+    icon: "scale" as const,
   },
 ];
 
@@ -126,118 +127,6 @@ function CapabilityIcon({ kind }: { kind: "document" | "scale" | "trending" }) {
   );
 }
 
-const PREVIEW_TICKER = "MSFT";
-
-/** Live snapshot for the "Model Output Preview" card — fetched once on
- * mount (one extra load per landing-page view, not per keystroke), so the
- * preview card shows real numbers rather than invented placeholders. Uses
- * a different ticker than the Sample Reports section below (AAPL) so the
- * landing page isn't repeating the same company twice. The range gauge
- * uses the company's own trailing EV/EBITDA range, not a peer-comps
- * range — labeled accordingly rather than overclaiming. */
-function ModelOutputPreview({ onOpen }: { onOpen: () => void }) {
-  const [preview, setPreview] = useState<ValuationPayload | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`/api/valuation/${PREVIEW_TICKER}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (!cancelled) setPreview(json);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!preview) {
-    return <div className="skeleton h-[340px] w-full" />;
-  }
-
-  const evEbitdaSeries = preview.historicalMultiples.evToEbitda.filter((v): v is number => v != null);
-  const low = evEbitdaSeries.length ? Math.min(...evEbitdaSeries) : null;
-  const high = evEbitdaSeries.length ? Math.max(...evEbitdaSeries) : null;
-  const target = lastValue(preview.historicalMultiples.evToEbitda);
-  const pe = lastValue(preview.historicalMultiples.pe);
-  const netMargin = lastValue(preview.ratios.netMarginPct);
-  const markerPct = low != null && high != null && target != null && high > low
-    ? ((target - low) / (high - low)) * 100
-    : null;
-
-  return (
-    <div className="card-soft bg-[var(--panel)] p-6 shadow-[0_8px_24px_-4px_rgba(10,37,64,0.06)]">
-      <div className="mb-4 flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
-          Model Output Preview
-        </span>
-        <span className="rounded bg-[var(--panel-hover)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]">
-          SEC 10-K
-        </span>
-      </div>
-
-      <h3 className="mb-2 text-xl font-bold text-[var(--ink)]">{preview.companyName} ({preview.ticker})</h3>
-      <div className="mb-4 flex flex-wrap gap-2">
-        {preview.sector && (
-          <span className="rounded-full bg-[var(--panel-hover)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
-            Sector: {preview.sector}
-          </span>
-        )}
-        {preview.industry && (
-          <span className="rounded-full bg-[var(--panel-hover)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
-            Industry: {preview.industry}
-          </span>
-        )}
-      </div>
-
-      <div className="mb-5 grid grid-cols-3 gap-2">
-        <div className="rounded-lg bg-[var(--background)] p-3 text-center">
-          <p className="mono text-base font-bold text-[var(--ink)]">{target != null ? `${target.toFixed(1)}x` : "—"}</p>
-          <p className="text-[11px] text-[var(--muted)]">EV / EBITDA</p>
-        </div>
-        <div className="rounded-lg bg-[var(--background)] p-3 text-center">
-          <p className="mono text-base font-bold text-[var(--ink)]">{pe != null ? `${pe.toFixed(1)}x` : "—"}</p>
-          <p className="text-[11px] text-[var(--muted)]">P / E (latest)</p>
-        </div>
-        <div className="rounded-lg bg-[var(--background)] p-3 text-center">
-          <p className="mono text-base font-bold text-[var(--ink)]">{netMargin != null ? `${(netMargin * 100).toFixed(1)}%` : "—"}</p>
-          <p className="text-[11px] text-[var(--muted)]">Net Margin</p>
-        </div>
-      </div>
-
-      {low != null && high != null && target != null && (
-        <div className="mb-5">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-            10-Yr EV/EBITDA Range
-          </p>
-          <div className="relative h-1.5 rounded-full bg-[var(--border)]">
-            {markerPct != null && (
-              <div
-                aria-hidden
-                className="absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-white bg-[var(--accent)]"
-                style={{ left: `calc(${Math.min(Math.max(markerPct, 0), 100)}% - 6px)` }}
-              />
-            )}
-          </div>
-          <div className="mt-1 flex justify-between text-[11px] text-[var(--muted)]">
-            <span>Low {low.toFixed(1)}x</span>
-            <span>Current {target.toFixed(1)}x</span>
-            <span>High {high.toFixed(1)}x</span>
-          </div>
-        </div>
-      )}
-
-      <button
-        type="button"
-        onClick={onOpen}
-        className="h-[42px] w-full rounded-lg bg-[var(--accent)] text-sm font-semibold text-white hover:opacity-90"
-      >
-        Open {PREVIEW_TICKER} Model →
-      </button>
-    </div>
-  );
-}
-
 export function ValuationExplorer() {
   const [tickerInput, setTickerInput] = useState("");
   const [data, setData] = useState<ValuationPayload | null>(null);
@@ -316,8 +205,7 @@ export function ValuationExplorer() {
           <div>
             <h1 className="serif mb-3 text-[40px] font-bold leading-tight text-[var(--ink)]">Valuation</h1>
             <p className="mb-7 max-w-[540px] text-[15.5px] leading-[1.6] text-[var(--muted)]">
-              Direct SEC filing data, standardized financials, and comps-based valuation models
-              for US-listed equities.
+              Coverage: US-listed public companies · Data Source: SEC EDGAR filings (10-K).
             </p>
 
             <div ref={searchBoxRef} className="relative w-full max-w-[600px]">
@@ -376,11 +264,7 @@ export function ValuationExplorer() {
                 </button>
               </div>
             </div>
-            <p className="mt-3 max-w-md text-[12.5px] text-[var(--muted)]">
-              Coverage: US-listed public companies via official SEC EDGAR filings (10-K).
-              Standardized &amp; unadjusted as-reported data.
-            </p>
-            {error && <p className="mt-2 text-sm text-[var(--down)]">{error}</p>}
+            {error && <p className="mt-3 text-sm text-[var(--down)]">{error}</p>}
 
             <div className="mt-7 flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
@@ -399,7 +283,7 @@ export function ValuationExplorer() {
             </div>
           </div>
 
-          <ModelOutputPreview onOpen={() => search(PREVIEW_TICKER)} />
+          <IndexComparisonChart />
         </div>
       )}
 
@@ -446,16 +330,6 @@ export function ValuationExplorer() {
                 </button>
               ))}
             </div>
-          </section>
-
-          <section className="border-t border-[var(--border)] pt-10">
-            <p className="mb-2 text-sm font-semibold text-[var(--ink)]">Data Coverage &amp; Methodology</p>
-            <p className="text-sm leading-relaxed text-[var(--muted)]">
-              All historical financial data is sourced directly from official U.S. Securities and
-              Exchange Commission (SEC) XBRL filings (10-K) and reflects whatever a company has
-              filed. Comps-based valuation outputs are generated from standardized fundamental
-              formulas and are designed for analytical reference, not investment advice.
-            </p>
           </section>
         </div>
       )}
