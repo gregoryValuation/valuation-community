@@ -42,7 +42,10 @@ export function AnalysisTab({
   const netIncomePoints = toLinePoints(years, series.netIncome);
   const revenueGrowthPoints = toLinePoints(years, ratios.revenueYoyPct);
   const netIncomeGrowthPoints = toLinePoints(years, ratios.netIncomeYoyPct);
-  const tearSheetData = buildTearSheetFromCompany(series, ratios, historicalMultiples, returnsAndLeverage);
+  // Built with the full available history (up to 10 fiscal years) so the
+  // tear sheet's own 1Y/3Y/5Y/All range toolbar can widen client-side
+  // without a second fetch; it still *displays* 5Y by default.
+  const tearSheetData = buildTearSheetFromCompany(series, ratios, historicalMultiples, returnsAndLeverage, 10);
 
   return (
     <div className="flex flex-col gap-10">

@@ -1,7 +1,33 @@
 "use client";
 
-import { Fragment, useState, type CSSProperties } from "react";
-import type { TearSheetData, TearSheetFormat, TearSheetPanel, TearSheetRow } from "./tear-sheet-data";
+import { Fragment, useMemo, useState, type CSSProperties } from "react";
+import {
+  rescaleTearSheetToBillions,
+  sliceTearSheet,
+  type TearSheetData,
+  type TearSheetFormat,
+  type TearSheetPanel,
+  type TearSheetRow,
+} from "./tear-sheet-data";
+
+// Scoped "modern financial dashboard" slate palette for this component —
+// deliberately its own system (not the site's navy tokens), matching a
+// Bloomberg/IBKR-style neutral grid rather than the site's editorial look.
+const SLATE = {
+  cardBorder: "#E2E8F0",
+  cardShadow: "0 1px 3px rgba(15, 23, 42, 0.04)",
+  titleText: "#0F172A",
+  headerDate: "#64748B",
+  bodyText: "#334155",
+  summaryBg: "#F8FAFC",
+  summaryBorderTop: "#CBD5E1",
+  rowDivider: "#F1F5F9",
+  headerDivider: "#E2E8F0",
+  negative: "#E11D48",
+  unitBadgeBg: "#F1F5F9",
+  unitBadgeText: "#64748B",
+  openBg: "#F1F5F9",
+};
 
 /** Negative amounts/multiples/days use parens, e.g. "(4,081.1)" — never a
  * minus sign. Growth-rate percentages are the one exception and keep the
@@ -45,7 +71,6 @@ export function formatFinancialValue(value: number | null, format: TearSheetForm
 }
 
 const TABULAR: CSSProperties = { fontVariantNumeric: "tabular-nums" };
-const HEADER_BLUE = "#e7f0fb";
 
 /** Compact moomoo/IBKR-style bar chart shown inline when a row is
  * clicked — plain CSS bars, not another lightweight-charts instance,
@@ -75,7 +100,7 @@ function MiniBarChart({
         const isNeg = v != null && v < 0;
         return (
           <div key={p} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-            <span className="text-[10px]" style={TABULAR}>
+            <span className="text-[10px]" style={{ color: isNeg ? SLATE.negative : SLATE.bodyText, ...TABULAR }}>
               {v == null ? "" : formatFinancialValue(v, format)}
             </span>
             <div className="flex w-full flex-1 items-end">
@@ -83,7 +108,7 @@ function MiniBarChart({
                 className="w-full rounded-t"
                 style={{
                   height: `${barHeightPct}%`,
-                  background: isNeg ? "var(--down)" : "var(--accent)",
+                  background: isNeg ? SLATE.negative : "var(--accent)",
                 }}
               />
             </div>
@@ -110,23 +135,31 @@ function PanelTable({
   expanded: Set<string>;
   onToggle: (key: string) => void;
 }) {
-  const title = panel.usesCurrency ? `${panel.title} (${currencyUnit})` : panel.title;
+  const unitBadge = panel.unit === "currency" ? currencyUnit : panel.unit === "percent" ? "%" : null;
 
   return (
-    <div className="card-soft overflow-hidden bg-[var(--panel)]">
-      <div className="px-4 py-2.5" style={{ background: HEADER_BLUE }}>
-        <span className="text-[12.5px] font-bold text-[var(--accent)]">{title}</span>
+    <div
+      className="overflow-hidden rounded-xl bg-white"
+      style={{ border: `1px solid ${SLATE.cardBorder}`, boxShadow: SLATE.cardShadow }}
+    >
+      <div
+        className="flex items-center justify-between gap-2 px-4 py-3"
+        style={{ borderBottom: `1px solid ${SLATE.headerDivider}` }}
+      >
+        <span style={{ color: SLATE.titleText, fontSize: 16, fontWeight: 600 }}>{panel.title}</span>
+        {unitBadge && (
+          <span
+            className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+            style={{ background: SLATE.unitBadgeBg, color: SLATE.unitBadgeText }}
+          >
+            Unit: {unitBadge}
+          </span>
+        )}
       </div>
       <div className="overflow-x-auto">
         <table
           className="w-full border-collapse"
-          style={{
-            fontFamily: "Arial, Helvetica, -apple-system, sans-serif",
-            fontSize: "11.5px",
-            lineHeight: 1.55,
-            color: "var(--ink)",
-            tableLayout: "fixed",
-          }}
+          style={{ fontSize: "13px", lineHeight: 1.55, color: SLATE.bodyText, tableLayout: "fixed" }}
         >
           <colgroup>
             <col style={{ width: "38%" }} />
@@ -135,13 +168,13 @@ function PanelTable({
             ))}
           </colgroup>
           <thead>
-            <tr style={{ background: "var(--panel-hover)" }}>
-              <th className="px-4 py-1.5 pr-2 text-left font-semibold text-[var(--muted)]" />
+            <tr>
+              <th className="px-4 py-2 pr-2 text-left font-normal" />
               {periods.map((p) => (
                 <th
                   key={p}
-                  className="px-1 py-1.5 text-right font-semibold text-[var(--muted)]"
-                  style={{ borderBottom: "1px solid var(--border)", ...TABULAR }}
+                  className="px-1 py-2 text-right text-[12px] font-medium"
+                  style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}`, ...TABULAR }}
                 >
                   {p}
                 </th>
@@ -159,17 +192,29 @@ function PanelTable({
               }
               const rowKey = `${panelKey}:${r.label}`;
               const isOpen = expanded.has(rowKey);
-              const zebra = i % 2 === 0 ? "var(--panel)" : "var(--panel-hover)";
+              const isSummary = r.variant === "summary";
+              const isPerShare = r.variant === "perShare";
+              const firstPerShareRow = isPerShare && panel.rows[i - 1]?.kind === "spacer";
+              const rowBg = isOpen ? SLATE.openBg : isSummary ? SLATE.summaryBg : undefined;
+
               return (
                 <Fragment key={i}>
                   <tr
                     onClick={() => onToggle(rowKey)}
-                    className="cursor-pointer"
-                    style={{ background: isOpen ? HEADER_BLUE : zebra }}
+                    className="cursor-pointer hover:bg-[#f8fafc]"
+                    style={{
+                      background: rowBg,
+                      borderTop: firstPerShareRow ? `3px double ${SLATE.summaryBorderTop}` : undefined,
+                    }}
                   >
                     <td
                       className="px-4 py-1.5 pr-2 text-left align-top"
-                      style={{ borderBottom: "1px solid var(--border)" }}
+                      style={{
+                        borderBottom: `1px solid ${SLATE.rowDivider}`,
+                        fontWeight: isSummary ? 600 : 400,
+                        fontStyle: isPerShare ? "italic" : "normal",
+                        color: isSummary ? SLATE.titleText : SLATE.bodyText,
+                      }}
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <span
@@ -182,21 +227,30 @@ function PanelTable({
                         {r.label}
                       </span>
                     </td>
-                    {r.values.map((v, j) => (
-                      <td
-                        key={j}
-                        className="px-1 py-1.5 text-right align-top"
-                        style={{ borderBottom: "1px solid var(--border)", ...TABULAR }}
-                      >
-                        {formatFinancialValue(v, r.format)}
-                      </td>
-                    ))}
+                    {r.values.map((v, j) => {
+                      const isNeg = v != null && v < 0;
+                      return (
+                        <td
+                          key={j}
+                          className="px-1 py-1.5 text-right align-top"
+                          style={{
+                            borderBottom: `1px solid ${SLATE.rowDivider}`,
+                            fontWeight: isSummary ? 600 : 400,
+                            fontStyle: isPerShare ? "italic" : "normal",
+                            color: isNeg ? SLATE.negative : isSummary ? SLATE.titleText : SLATE.bodyText,
+                            ...TABULAR,
+                          }}
+                        >
+                          {formatFinancialValue(v, r.format)}
+                        </td>
+                      );
+                    })}
                   </tr>
                   {isOpen && (
                     <tr>
                       <td
                         colSpan={periods.length + 1}
-                        style={{ padding: 0, background: "var(--panel)", borderBottom: "1px solid var(--border)" }}
+                        style={{ padding: 0, background: "#ffffff", borderBottom: `1px solid ${SLATE.rowDivider}` }}
                       >
                         <MiniBarChart periods={periods} values={r.values} format={r.format} />
                       </td>
@@ -212,28 +266,44 @@ function PanelTable({
   );
 }
 
-/** Sell-side "tear sheet" financials grid — six panels (Profit model /
- * Balance sheet / Growth & margins / Ratios / Cash flow / Valuation) in a
- * 2-column x 3-row grid, built entirely from this company's own real
- * historical data (see tear-sheet-data.ts) — no forecasts, no invented
- * figures. Each panel is its own card-soft card with a light-blue header
- * bar and zebra-striped rows, broker/bank-dashboard style (think IBKR)
- * rather than a flat printed-note table. Click any row to expand an
- * inline bar chart of that line across the shown years — any number of
- * rows can be open at once, with an Expand all / Collapse all shortcut
- * above the grid. DOM order profit/balance/growth/ratios/cashflow/
- * valuation fills the grid row-major, so it degrades to the same reading
- * order on a single mobile column. */
+const RANGE_OPTIONS: { label: string; years: number | "all" }[] = [
+  { label: "1Y", years: 1 },
+  { label: "3Y", years: 3 },
+  { label: "5Y", years: 5 },
+  { label: "All", years: "all" },
+];
+
+/** Sell-side "tear sheet" financials grid — six panels (Profit Model /
+ * Balance Sheet / Growth & Margins / Ratios / Cash Flow Statement /
+ * Valuation) in a 2-column x 3-row grid, built entirely from this
+ * company's own real historical data (see tear-sheet-data.ts) — no
+ * forecasts, no invented figures. Each panel is its own white card on a
+ * neutral slate grid (no zebra striping — just hairline row dividers and
+ * a hover highlight), broker-dashboard style. Subtotal rows (EBITDA, Net
+ * income, Total assets, ...) are bolded and shaded; per-share figures
+ * (EPS, DPS, BVPS) are set off in italic below a double rule since
+ * they're a different unit than the $ lines above. A toolbar above the
+ * grid offers a US$ mn/bn unit toggle and a 1Y/3Y/5Y/All range filter —
+ * both are pure client-side reslices of the same fetched data, not a
+ * second request. Click any row to expand an inline bar chart of that
+ * line across the shown years; any number of rows can be open at once. */
 export function TearSheet({ data }: { data: TearSheetData }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [unit, setUnit] = useState<"mn" | "bn">("mn");
+  const [range, setRange] = useState<number | "all">(5);
+
+  const shown = useMemo(() => {
+    const sliced = sliceTearSheet(data, range);
+    return unit === "bn" ? rescaleTearSheetToBillions(sliced) : sliced;
+  }, [data, range, unit]);
 
   const panels: [string, TearSheetPanel][] = [
-    ["profit", data.profitModel],
-    ["balance", data.balanceSheet],
-    ["growth", data.growthMargins],
-    ["ratios", data.ratios],
-    ["cashflow", data.cashFlow],
-    ["valuation", data.valuation],
+    ["profit", shown.profitModel],
+    ["balance", shown.balanceSheet],
+    ["growth", shown.growthMargins],
+    ["ratios", shown.ratios],
+    ["cashflow", shown.cashFlow],
+    ["valuation", shown.valuation],
   ];
 
   const allKeys = panels.flatMap(([panelKey, panel]) =>
@@ -251,21 +321,57 @@ export function TearSheet({ data }: { data: TearSheetData }) {
 
   return (
     <div>
-      <div className="mb-4 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => setExpanded(new Set(allKeys))}
-          className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
-        >
-          Expand all
-        </button>
-        <button
-          type="button"
-          onClick={() => setExpanded(new Set())}
-          className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
-        >
-          Collapse all
-        </button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex overflow-hidden rounded-full" style={{ border: `1px solid ${SLATE.cardBorder}` }}>
+            {RANGE_OPTIONS.map((opt) => (
+              <button
+                key={opt.label}
+                type="button"
+                onClick={() => setRange(opt.years)}
+                className="px-3 py-1 text-xs font-semibold"
+                style={{
+                  background: range === opt.years ? "var(--accent)" : "#ffffff",
+                  color: range === opt.years ? "#ffffff" : SLATE.bodyText,
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex overflow-hidden rounded-full" style={{ border: `1px solid ${SLATE.cardBorder}` }}>
+            {(["mn", "bn"] as const).map((u) => (
+              <button
+                key={u}
+                type="button"
+                onClick={() => setUnit(u)}
+                className="px-3 py-1 text-xs font-semibold"
+                style={{
+                  background: unit === u ? "var(--accent)" : "#ffffff",
+                  color: unit === u ? "#ffffff" : SLATE.bodyText,
+                }}
+              >
+                US$ {u}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setExpanded(new Set(allKeys))}
+            className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
+          >
+            Expand all
+          </button>
+          <button
+            type="button"
+            onClick={() => setExpanded(new Set())}
+            className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
+          >
+            Collapse all
+          </button>
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-y-5 lg:grid-cols-2 lg:gap-x-8">
         {panels.map(([key, panel]) => (
@@ -273,8 +379,8 @@ export function TearSheet({ data }: { data: TearSheetData }) {
             key={key}
             panelKey={key}
             panel={panel}
-            periods={data.periods}
-            currencyUnit={data.currencyUnit}
+            periods={shown.periods}
+            currencyUnit={shown.currencyUnit}
             expanded={expanded}
             onToggle={toggle}
           />

@@ -11,14 +11,26 @@ import type { FiscalSeries, HistoricalRatios, HistoricalMultiples, ReturnsAndLev
 export type TearSheetFormat = "money" | "perShare" | "pctGrowth" | "pctRatio" | "multiple" | "days";
 
 export type TearSheetRow =
-  | { kind: "data"; label: string; format: TearSheetFormat; values: (number | null)[] }
+  | {
+      kind: "data";
+      label: string;
+      format: TearSheetFormat;
+      values: (number | null)[];
+      /** "summary" = a subtotal/bottom-line account (EBITDA, Net income,
+       * Total assets, ...) — bolded and shaded to read as a checkpoint.
+       * "perShare" = a per-share/ratio figure in a different unit than the
+       * dollar lines above it (EPS, DPS, BVPS) — set off in italic. */
+      variant?: "summary" | "perShare";
+    }
   | { kind: "spacer" };
 
 export type TearSheetPanel = {
   title: string;
-  /** Whether `(${currencyUnit})` is appended to the title — true for the
-   * three $-denominated statements, false for the %/ratio/multiple panels. */
-  usesCurrency: boolean;
+  /** Drives the small unit badge next to the title — "currency" shows the
+   * live currencyUnit (US$ mn/bn), "percent" shows "%". Omitted for panels
+   * that mix units (Ratios, Valuation) since one badge couldn't describe
+   * the whole table. */
+  unit?: "currency" | "percent";
   rows: TearSheetRow[];
 };
 
@@ -33,8 +45,13 @@ export type TearSheetData = {
   valuation: TearSheetPanel;
 };
 
-function row(label: string, format: TearSheetFormat, values: (number | null)[]): TearSheetRow {
-  return { kind: "data", label, format, values };
+function row(
+  label: string,
+  format: TearSheetFormat,
+  values: (number | null)[],
+  variant?: "summary" | "perShare"
+): TearSheetRow {
+  return { kind: "data", label, format, values, variant };
 }
 const SPACER: TearSheetRow = { kind: "spacer" };
 
@@ -190,66 +207,66 @@ export function buildTearSheetFromCompany(
     currencyUnit: "US$ mn",
     periods,
     profitModel: {
-      title: "Profit model",
-      usesCurrency: true,
+      title: "Profit Model",
+      unit: "currency",
       rows: [
         ...dataRows(
           row("Total revenue", "money", revenue),
           row("Cost of goods sold", "money", cogs),
           row("SG&A", "money", sga),
           row("R&D", "money", rd),
-          row("EBITDA", "money", ebitda),
+          row("EBITDA", "money", ebitda, "summary"),
           row("Depreciation & amortization", "money", da),
-          row("EBIT", "money", ebit)
+          row("EBIT", "money", ebit, "summary")
         ),
         SPACER,
         ...dataRows(
           row("Interest expense", "money", interestExpense),
-          row("Pretax profits", "money", pretax),
+          row("Pretax profits", "money", pretax, "summary"),
           row("Income tax", "money", incomeTax)
         ),
         SPACER,
-        ...dataRows(row("Net income", "money", netIncome)),
+        ...dataRows(row("Net income", "money", netIncome, "summary")),
         SPACER,
         ...dataRows(
-          row("EPS (diluted)", "perShare", eps),
-          row("DPS", "perShare", dps),
-          row("Dividend payout ratio (%)", "pctRatio", payoutRatio)
+          row("EPS (diluted)", "perShare", eps, "perShare"),
+          row("DPS", "perShare", dps, "perShare"),
+          row("Dividend payout ratio (%)", "pctRatio", payoutRatio, "perShare")
         ),
       ],
     },
     balanceSheet: {
-      title: "Balance sheet",
-      usesCurrency: true,
+      title: "Balance Sheet",
+      unit: "currency",
       rows: [
         ...dataRows(
           row("Cash & equivalents", "money", cash),
           row("Accounts receivable", "money", ar),
           row("Inventory", "money", inventory),
-          row("Total current assets", "money", totalCurrentAssets),
-          row("Total assets", "money", totalAssets)
+          row("Total current assets", "money", totalCurrentAssets, "summary"),
+          row("Total assets", "money", totalAssets, "summary")
         ),
         SPACER,
         ...dataRows(
           row("Accounts payable", "money", ap),
           row("Short-term debt", "money", stDebt),
-          row("Total current liabilities", "money", totalCurrentLiabilities),
+          row("Total current liabilities", "money", totalCurrentLiabilities, "summary"),
           row("Long-term debt", "money", ltDebt),
-          row("Total liabilities", "money", totalLiabilities)
+          row("Total liabilities", "money", totalLiabilities, "summary")
         ),
         SPACER,
         ...dataRows(
           row("Preferred shares", "money", preferred),
-          row("Total common equity", "money", commonEquity),
+          row("Total common equity", "money", commonEquity, "summary"),
           row("Minority interest", "money", minorityInterest)
         ),
         SPACER,
-        ...dataRows(row("BVPS", "perShare", bvps)),
+        ...dataRows(row("BVPS", "perShare", bvps, "perShare")),
       ],
     },
     growthMargins: {
-      title: "Growth & margins (%)",
-      usesCurrency: false,
+      title: "Growth & Margins",
+      unit: "percent",
       rows: dataRows(
         row("Sales growth", "pctGrowth", salesGrowth),
         row("EBITDA growth", "pctGrowth", ebitdaGrowth),
@@ -264,7 +281,6 @@ export function buildTearSheetFromCompany(
     },
     ratios: {
       title: "Ratios",
-      usesCurrency: false,
       rows: dataRows(
         row("ROE (%)", "pctRatio", roe),
         row("ROA (%)", "pctRatio", roa),
@@ -277,30 +293,32 @@ export function buildTearSheetFromCompany(
       ),
     },
     cashFlow: {
-      title: "Cash flow statement",
-      usesCurrency: true,
+      title: "Cash Flow Statement",
+      unit: "currency",
       rows: [
         ...dataRows(
-          row("Net income", "money", cfNetIncome),
+          row("Net income", "money", cfNetIncome, "summary"),
           row("D&A add-back", "money", daAddback),
           row("Stock-based comp add-back", "money", sbcAddback),
-          row("Cash flow from operations", "money", cfo)
+          row("Cash flow from operations", "money", cfo, "summary")
         ),
         SPACER,
-        ...dataRows(row("Capital expenditures", "money", capex), row("Cash flow from investments", "money", cfi)),
+        ...dataRows(
+          row("Capital expenditures", "money", capex),
+          row("Cash flow from investments", "money", cfi, "summary")
+        ),
         SPACER,
         ...dataRows(
           row("Dividends paid", "money", dividendsPaid),
           row("Share repurchases", "money", shareRepurchases),
-          row("Cash flow from financing", "money", cff)
+          row("Cash flow from financing", "money", cff, "summary")
         ),
         SPACER,
-        ...dataRows(row("Net change in cash", "money", netChangeInCash)),
+        ...dataRows(row("Net change in cash", "money", netChangeInCash, "summary")),
       ],
     },
     valuation: {
       title: "Valuation",
-      usesCurrency: false,
       rows: dataRows(
         row("P/E (X)", "multiple", pe),
         row("P/B (X)", "multiple", pb),
@@ -309,5 +327,53 @@ export function buildTearSheetFromCompany(
         row("EV/Sales (X)", "multiple", evToSales)
       ),
     },
+  };
+}
+
+/** Client-side time-range slice for the toolbar's 1Y/3Y/5Y/All control —
+ * cheap re-slice of an already-built TearSheetData rather than a second
+ * server round-trip. Growth/YoY rows stay correct regardless of the slice
+ * width since they were computed against the full history before the
+ * tear sheet was ever windowed down to `periods`. */
+export function sliceTearSheet(data: TearSheetData, years: number | "all"): TearSheetData {
+  const total = data.periods.length;
+  const n = years === "all" ? total : Math.min(years, total);
+  const sliceRows = (rows: TearSheetRow[]): TearSheetRow[] =>
+    rows.map((r) => (r.kind === "spacer" ? r : { ...r, values: last(r.values, n) }));
+  const slicePanel = (p: TearSheetPanel): TearSheetPanel => ({ ...p, rows: sliceRows(p.rows) });
+
+  return {
+    ...data,
+    periods: last(data.periods, n),
+    profitModel: slicePanel(data.profitModel),
+    balanceSheet: slicePanel(data.balanceSheet),
+    growthMargins: slicePanel(data.growthMargins),
+    ratios: slicePanel(data.ratios),
+    cashFlow: slicePanel(data.cashFlow),
+    valuation: slicePanel(data.valuation),
+  };
+}
+
+/** Client-side unit toggle for the toolbar's US$ mn / US$ bn control —
+ * only "money"-formatted rows rescale; per-share, %, multiple, and days
+ * rows are already in the right unit regardless of the $ scale. */
+export function rescaleTearSheetToBillions(data: TearSheetData): TearSheetData {
+  const rescaleRows = (rows: TearSheetRow[]): TearSheetRow[] =>
+    rows.map((r) =>
+      r.kind === "spacer" || r.format !== "money"
+        ? r
+        : { ...r, values: r.values.map((v) => (v == null ? null : v / 1000)) }
+    );
+  const rescalePanel = (p: TearSheetPanel): TearSheetPanel => ({ ...p, rows: rescaleRows(p.rows) });
+
+  return {
+    ...data,
+    currencyUnit: "US$ bn",
+    profitModel: rescalePanel(data.profitModel),
+    balanceSheet: rescalePanel(data.balanceSheet),
+    growthMargins: rescalePanel(data.growthMargins),
+    ratios: rescalePanel(data.ratios),
+    cashFlow: rescalePanel(data.cashFlow),
+    valuation: rescalePanel(data.valuation),
   };
 }
