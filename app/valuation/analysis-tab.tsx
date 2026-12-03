@@ -1,9 +1,9 @@
 "use client";
 
 import { CostWaterfall } from "./cost-waterfall";
-import { RevenueGrowthChart, SingleLineChart, CHART_BLUE, CHART_GREEN, CHART_RED } from "./trend-chart";
+import { RevenueGrowthChart, CHART_BLUE, CHART_GREEN } from "./trend-chart";
 import { TearSheet } from "./tear-sheet";
-import { DEFAULT_TEAR_SHEET_DATA } from "./tear-sheet-data";
+import { buildTearSheetFromCompany } from "./tear-sheet-data";
 import type {
   FiscalSeries,
   HistoricalRatios,
@@ -16,51 +16,12 @@ function toLinePoints(years: string[], values: (number | null)[]) {
   return years.map((y, i) => ({ time: y, value: values[i] }));
 }
 
-function hasAnyData(values: (number | null)[]) {
-  return values.some((v) => v != null);
-}
-
 function lastValue(values: (number | null)[]): number | null {
   return [...values].reverse().find((v) => v != null) ?? null;
 }
 
 function fmtPct1(v: number | null): string {
   return v == null ? "—" : `${(v * 100).toFixed(1)}%`;
-}
-
-function RatioChart({
-  title,
-  years,
-  values,
-  isPct = true,
-  color = CHART_BLUE,
-}: {
-  title: string;
-  years: string[];
-  values: (number | null)[];
-  isPct?: boolean;
-  color?: string;
-}) {
-  if (!hasAnyData(values)) {
-    return (
-      <div className="border border-[var(--border)] bg-[var(--panel)] p-4">
-        <p className="mb-2 text-sm font-semibold text-[var(--ink)]">{title}</p>
-        <p className="text-xs text-[var(--muted)]">Not reported for this company.</p>
-      </div>
-    );
-  }
-  const last = [...values].reverse().find((v) => v != null) ?? null;
-  return (
-    <div className="border border-[var(--border)] bg-[var(--panel)] p-4">
-      <div className="mb-2 flex items-baseline justify-between">
-        <p className="text-sm font-semibold text-[var(--ink)]">{title}</p>
-        <p className="mono text-sm text-[var(--muted)]">
-          {last == null ? "—" : isPct ? `${(last * 100).toFixed(1)}%` : last.toFixed(2)}
-        </p>
-      </div>
-      <SingleLineChart data={toLinePoints(years, values)} color={color} height={120} />
-    </div>
-  );
 }
 
 export function AnalysisTab({
@@ -81,6 +42,7 @@ export function AnalysisTab({
   const netIncomePoints = toLinePoints(years, series.netIncome);
   const revenueGrowthPoints = toLinePoints(years, ratios.revenueYoyPct);
   const netIncomeGrowthPoints = toLinePoints(years, ratios.netIncomeYoyPct);
+  const tearSheetData = buildTearSheetFromCompany(series, ratios, historicalMultiples, returnsAndLeverage);
 
   return (
     <div className="flex flex-col gap-10">
@@ -89,11 +51,11 @@ export function AnalysisTab({
           Financial Summary Tear Sheet
         </div>
         <p className="mb-3 text-xs text-[var(--muted)]">
-          Illustrative template — shown with sample data pending a projection model wired to this
-          company&apos;s own figures.
+          This company&apos;s own reported figures, last {tearSheetData.periods.length} fiscal years. Click any
+          line to chart it.
         </p>
         <div className="overflow-x-auto">
-          <TearSheet data={DEFAULT_TEAR_SHEET_DATA} />
+          <TearSheet data={tearSheetData} />
         </div>
       </section>
 
@@ -161,72 +123,6 @@ export function AnalysisTab({
             revenueYoyPct={revenueGrowthPoints}
             netIncomeYoyPct={netIncomeGrowthPoints}
           />
-        </div>
-      </section>
-
-      <section>
-        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Margins
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <RatioChart title="Gross Margin" years={years} values={ratios.grossMarginPct} />
-          <RatioChart title="EBIT Margin" years={years} values={ratios.ebitMarginPct} />
-          <RatioChart title="Net Margin" years={years} values={ratios.netMarginPct} />
-        </div>
-      </section>
-
-      <section>
-        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Efficiency
-        </div>
-        <div className="grid gap-3 sm:grid-cols-4">
-          <RatioChart title="Inventory Turnover (x)" years={years} values={ratios.inventoryTurnover} isPct={false} />
-          <RatioChart title="Days Sales Outstanding" years={years} values={ratios.dso} isPct={false} />
-          <RatioChart title="Days Payable Outstanding" years={years} values={ratios.dpo} isPct={false} />
-          <RatioChart title="Current Ratio" years={years} values={ratios.currentRatio} isPct={false} />
-        </div>
-      </section>
-
-      <section>
-        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Returns &amp; Leverage
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <RatioChart title="Return on Equity" years={years} values={returnsAndLeverage.roePct} color={CHART_GREEN} />
-          <RatioChart title="Return on Assets" years={years} values={returnsAndLeverage.roaPct} color={CHART_GREEN} />
-          <RatioChart
-            title="Net Debt / EBITDA (x)"
-            years={years}
-            values={returnsAndLeverage.netDebtToEbitda}
-            isPct={false}
-            color={CHART_RED}
-          />
-          <RatioChart
-            title="Debt / Equity"
-            years={years}
-            values={returnsAndLeverage.debtToEquity}
-            isPct={false}
-            color={CHART_RED}
-          />
-          <RatioChart
-            title="Interest Coverage (x)"
-            years={years}
-            values={returnsAndLeverage.interestCoverage}
-            isPct={false}
-          />
-        </div>
-      </section>
-
-      <section>
-        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Valuation Multiples (historical, priced at each fiscal year-end)
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <RatioChart title="P/E" years={years} values={historicalMultiples.pe} isPct={false} />
-          <RatioChart title="P/B" years={years} values={historicalMultiples.pb} isPct={false} />
-          <RatioChart title="P/S" years={years} values={historicalMultiples.ps} isPct={false} />
-          <RatioChart title="EV / EBITDA" years={years} values={historicalMultiples.evToEbitda} isPct={false} />
-          <RatioChart title="EV / Sales" years={years} values={historicalMultiples.evToSales} isPct={false} />
         </div>
       </section>
     </div>

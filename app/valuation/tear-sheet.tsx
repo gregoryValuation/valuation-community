@@ -1,5 +1,7 @@
-import type { CSSProperties } from "react";
-import type { TearSheetData, TearSheetFormat, TearSheetPanel } from "./tear-sheet-data";
+"use client";
+
+import { Fragment, useState, type CSSProperties } from "react";
+import type { TearSheetData, TearSheetFormat, TearSheetPanel, TearSheetRow } from "./tear-sheet-data";
 
 /** Negative amounts/multiples/days use parens, e.g. "(4,081.1)" — never a
  * minus sign. Growth-rate percentages are the one exception and keep the
@@ -44,14 +46,68 @@ export function formatFinancialValue(value: number | null, format: TearSheetForm
 
 const TABULAR: CSSProperties = { fontVariantNumeric: "tabular-nums" };
 
+/** Compact moomoo/IBKR-style bar chart shown inline when a row is
+ * clicked — plain CSS bars, not another lightweight-charts instance,
+ * since this is a small per-row detail view, not a pannable chart. */
+function MiniBarChart({
+  periods,
+  values,
+  format,
+}: {
+  periods: string[];
+  values: (number | null)[];
+  format: TearSheetFormat;
+}) {
+  const nums = values.filter((v): v is number => v != null);
+  if (nums.length === 0) {
+    return <p className="px-2 py-3 text-xs text-[var(--muted)]">No data available.</p>;
+  }
+  const max = Math.max(...nums, 0);
+  const min = Math.min(...nums, 0);
+  const range = max - min || 1;
+
+  return (
+    <div className="flex items-end gap-3 px-2 py-3" style={{ height: 120 }}>
+      {periods.map((p, i) => {
+        const v = values[i];
+        const barHeightPct = v == null ? 0 : Math.max(((v - min) / range) * 100, 2);
+        const isNeg = v != null && v < 0;
+        return (
+          <div key={p} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+            <span className="text-[10px]" style={TABULAR}>
+              {v == null ? "" : formatFinancialValue(v, format)}
+            </span>
+            <div className="flex w-full flex-1 items-end">
+              <div
+                className="w-full rounded-t"
+                style={{
+                  height: `${barHeightPct}%`,
+                  background: isNeg ? "var(--down)" : "var(--accent)",
+                }}
+              />
+            </div>
+            <span className="mono text-[10px] text-[var(--muted)]">{p}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function PanelTable({
+  panelKey,
   panel,
   periods,
   currencyUnit,
+  expanded,
+  onToggle,
 }: {
+  panelKey: string;
   panel: TearSheetPanel;
   periods: string[];
   currencyUnit: string;
+  expanded: string | null;
+  onToggle: (key: string) => void;
 }) {
   const title = panel.usesCurrency ? `${panel.title} (${currencyUnit})` : panel.title;
 
@@ -63,7 +119,7 @@ function PanelTable({
           fontFamily: "Arial, Helvetica, -apple-system, sans-serif",
           fontSize: "11.5px",
           lineHeight: 1.35,
-          color: "#000000",
+          color: "var(--ink)",
           tableLayout: "fixed",
         }}
       >
@@ -77,7 +133,7 @@ function PanelTable({
           <tr>
             <th
               className="px-0 py-1 pr-2 text-left font-normal"
-              style={{ borderTop: "1.5px solid #000000", borderBottom: "1.5px solid #000000" }}
+              style={{ borderTop: "1.5px solid var(--ink)", borderBottom: "1.5px solid var(--ink)" }}
             >
               {title}
             </th>
@@ -85,7 +141,7 @@ function PanelTable({
               <th
                 key={p}
                 className="px-1 py-1 text-right font-normal"
-                style={{ borderTop: "1.5px solid #000000", borderBottom: "1.5px solid #000000", ...TABULAR }}
+                style={{ borderTop: "1.5px solid var(--ink)", borderBottom: "1.5px solid var(--ink)", ...TABULAR }}
               >
                 {p}
               </th>
@@ -93,22 +149,40 @@ function PanelTable({
           </tr>
         </thead>
         <tbody>
-          {panel.rows.map((r, i) =>
-            r.kind === "spacer" ? (
-              <tr key={i} aria-hidden="true">
-                <td colSpan={periods.length + 1} style={{ height: "9px", padding: 0 }} />
-              </tr>
-            ) : (
-              <tr key={i}>
-                <td className="px-0 py-[1px] pr-2 text-left align-top">{r.label}</td>
-                {r.values.map((v, j) => (
-                  <td key={j} className="px-1 py-[1px] text-right align-top" style={TABULAR}>
-                    {formatFinancialValue(v, r.format)}
-                  </td>
-                ))}
-              </tr>
-            )
-          )}
+          {panel.rows.map((r, i) => {
+            if (r.kind === "spacer") {
+              return (
+                <tr key={i} aria-hidden="true">
+                  <td colSpan={periods.length + 1} style={{ height: "9px", padding: 0 }} />
+                </tr>
+              );
+            }
+            const rowKey = `${panelKey}:${r.label}`;
+            const isOpen = expanded === rowKey;
+            return (
+              <Fragment key={i}>
+                <tr
+                  onClick={() => onToggle(rowKey)}
+                  className="cursor-pointer"
+                  style={{ background: isOpen ? "var(--panel-hover)" : "transparent" }}
+                >
+                  <td className="px-0 py-[1px] pr-2 text-left align-top">{r.label}</td>
+                  {r.values.map((v, j) => (
+                    <td key={j} className="px-1 py-[1px] text-right align-top" style={TABULAR}>
+                      {formatFinancialValue(v, r.format)}
+                    </td>
+                  ))}
+                </tr>
+                {isOpen && (
+                  <tr>
+                    <td colSpan={periods.length + 1} style={{ padding: 0, background: "var(--panel-hover)" }}>
+                      <MiniBarChart periods={periods} values={r.values} format={r.format} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -117,30 +191,47 @@ function PanelTable({
 
 /** Institutional sell-side research-note style "tear sheet" — six panels
  * (Profit model / Balance sheet / Growth & margins / Ratios / Cash flow /
- * Valuation) in a 2-column x 3-row grid, deliberately flat (no card
- * chrome — sits on the page's own background instead of a white card)
- * rather than matching the rest of the site's navy design system — that's
- * the point of the format. DOM order
+ * Valuation) in a 2-column x 3-row grid, built entirely from this
+ * company's own real historical data (see tear-sheet-data.ts) — no
+ * forecasts, no invented figures. Sits on the page's own background
+ * rather than a white card. Click any row to expand an inline bar chart
+ * of that line across the shown years, moomoo/IBKR-style. DOM order
  * profit/balance/growth/ratios/cashflow/valuation fills the grid
  * row-major, so it degrades to the same reading order on a single
  * mobile column. */
 export function TearSheet({ data }: { data: TearSheetData }) {
-  const panels: TearSheetPanel[] = [
-    data.profitModel,
-    data.balanceSheet,
-    data.growthMargins,
-    data.ratios,
-    data.cashFlow,
-    data.valuation,
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const panels: [string, TearSheetPanel][] = [
+    ["profit", data.profitModel],
+    ["balance", data.balanceSheet],
+    ["growth", data.growthMargins],
+    ["ratios", data.ratios],
+    ["cashflow", data.cashFlow],
+    ["valuation", data.valuation],
   ];
+
+  function toggle(key: string) {
+    setExpanded((cur) => (cur === key ? null : key));
+  }
 
   return (
     <div className="p-6" style={{ background: "var(--background)" }}>
       <div className="grid grid-cols-1 gap-y-5 lg:grid-cols-2 lg:gap-x-8">
-        {panels.map((panel, i) => (
-          <PanelTable key={i} panel={panel} periods={data.periods} currencyUnit={data.currencyUnit} />
+        {panels.map(([key, panel]) => (
+          <PanelTable
+            key={key}
+            panelKey={key}
+            panel={panel}
+            periods={data.periods}
+            currencyUnit={data.currencyUnit}
+            expanded={expanded}
+            onToggle={toggle}
+          />
         ))}
       </div>
     </div>
   );
 }
+
+export type { TearSheetRow };
