@@ -19,7 +19,10 @@ type Row = { label: string; values: (number | null)[] };
 function Statement({ years, rows }: { years: string[]; rows: Row[] }) {
   return (
     <div className="overflow-x-auto border border-[var(--border)]">
-      <table className="w-full min-w-[640px] text-sm">
+      <table
+        className="w-full min-w-[640px] text-sm"
+        style={{ fontFamily: "Arial, Helvetica, -apple-system, sans-serif" }}
+      >
         <thead>
           <tr className="bg-[var(--panel-hover)]">
             <th className="px-4 py-2 text-left font-semibold text-[var(--muted)]">Fiscal Year</th>

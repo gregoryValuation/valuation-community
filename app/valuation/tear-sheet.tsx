@@ -170,7 +170,7 @@ function PanelTable({
                     <span className="inline-flex items-center gap-1.5">
                       <span
                         aria-hidden
-                        className="inline-block text-[8px] text-[var(--muted)] transition-transform"
+                        className="inline-block text-[11px] text-[var(--muted)] transition-transform"
                         style={{ transform: isOpen ? "rotate(90deg)" : "rotate(0deg)" }}
                       >
                         ▸

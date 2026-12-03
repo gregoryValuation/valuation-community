@@ -51,8 +51,7 @@ export function AnalysisTab({
           Financial Summary Tear Sheet
         </div>
         <p className="mb-3 text-xs text-[var(--muted)]">
-          This company&apos;s own reported figures, last {tearSheetData.periods.length} fiscal years. Click any
-          line to chart it.
+          Reported figures, last {tearSheetData.periods.length} fiscal years — click any row to chart it.
         </p>
         <div className="overflow-x-auto">
           <TearSheet data={tearSheetData} />
