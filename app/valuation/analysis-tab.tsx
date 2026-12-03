@@ -2,6 +2,8 @@
 
 import { CostWaterfall } from "./cost-waterfall";
 import { RevenueGrowthChart, SingleLineChart, CHART_BLUE, CHART_GREEN, CHART_RED } from "./trend-chart";
+import { TearSheet } from "./tear-sheet";
+import { DEFAULT_TEAR_SHEET_DATA } from "./tear-sheet-data";
 import type {
   FiscalSeries,
   HistoricalRatios,
@@ -82,6 +84,19 @@ export function AnalysisTab({
 
   return (
     <div className="flex flex-col gap-10">
+      <section>
+        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+          Financial Summary Tear Sheet
+        </div>
+        <p className="mb-3 text-xs text-[var(--muted)]">
+          Illustrative template — shown with sample data pending a projection model wired to this
+          company&apos;s own figures.
+        </p>
+        <div className="overflow-x-auto border border-[var(--border)]">
+          <TearSheet data={DEFAULT_TEAR_SHEET_DATA} />
+        </div>
+      </section>
+
       <section>
         <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
           Cost Walk (latest fiscal year)
