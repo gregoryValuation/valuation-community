@@ -106,7 +106,7 @@ function PanelTable({
   panel: TearSheetPanel;
   periods: string[];
   currencyUnit: string;
-  expanded: string | null;
+  expanded: Set<string>;
   onToggle: (key: string) => void;
 }) {
   const title = panel.usesCurrency ? `${panel.title} (${currencyUnit})` : panel.title;
@@ -118,7 +118,7 @@ function PanelTable({
         style={{
           fontFamily: "Arial, Helvetica, -apple-system, sans-serif",
           fontSize: "11.5px",
-          lineHeight: 1.35,
+          lineHeight: 1.55,
           color: "var(--ink)",
           tableLayout: "fixed",
         }}
@@ -132,7 +132,7 @@ function PanelTable({
         <thead>
           <tr>
             <th
-              className="px-0 py-1 pr-2 text-left font-normal"
+              className="px-0 py-1.5 pr-2 text-left font-normal"
               style={{ borderTop: "1.5px solid var(--ink)", borderBottom: "1.5px solid var(--ink)" }}
             >
               {title}
@@ -140,7 +140,7 @@ function PanelTable({
             {periods.map((p) => (
               <th
                 key={p}
-                className="px-1 py-1 text-right font-normal"
+                className="px-1 py-1.5 text-right font-normal"
                 style={{ borderTop: "1.5px solid var(--ink)", borderBottom: "1.5px solid var(--ink)", ...TABULAR }}
               >
                 {p}
@@ -158,7 +158,7 @@ function PanelTable({
               );
             }
             const rowKey = `${panelKey}:${r.label}`;
-            const isOpen = expanded === rowKey;
+            const isOpen = expanded.has(rowKey);
             return (
               <Fragment key={i}>
                 <tr
@@ -166,9 +166,20 @@ function PanelTable({
                   className="cursor-pointer"
                   style={{ background: isOpen ? "var(--panel-hover)" : "transparent" }}
                 >
-                  <td className="px-0 py-[1px] pr-2 text-left align-top">{r.label}</td>
+                  <td className="px-0 py-[3px] pr-2 text-left align-top">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        aria-hidden
+                        className="inline-block text-[8px] text-[var(--muted)] transition-transform"
+                        style={{ transform: isOpen ? "rotate(90deg)" : "rotate(0deg)" }}
+                      >
+                        ▸
+                      </span>
+                      {r.label}
+                    </span>
+                  </td>
                   {r.values.map((v, j) => (
-                    <td key={j} className="px-1 py-[1px] text-right align-top" style={TABULAR}>
+                    <td key={j} className="px-1 py-[3px] text-right align-top" style={TABULAR}>
                       {formatFinancialValue(v, r.format)}
                     </td>
                   ))}
@@ -195,12 +206,14 @@ function PanelTable({
  * company's own real historical data (see tear-sheet-data.ts) — no
  * forecasts, no invented figures. Sits on the page's own background
  * rather than a white card. Click any row to expand an inline bar chart
- * of that line across the shown years, moomoo/IBKR-style. DOM order
+ * of that line across the shown years, moomoo/IBKR-style — any number of
+ * rows can be open at once, with an Expand all / Collapse all shortcut
+ * above the grid. DOM order
  * profit/balance/growth/ratios/cashflow/valuation fills the grid
  * row-major, so it degrades to the same reading order on a single
  * mobile column. */
 export function TearSheet({ data }: { data: TearSheetData }) {
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const panels: [string, TearSheetPanel][] = [
     ["profit", data.profitModel],
@@ -211,12 +224,30 @@ export function TearSheet({ data }: { data: TearSheetData }) {
     ["valuation", data.valuation],
   ];
 
+  const allKeys = panels.flatMap(([panelKey, panel]) =>
+    panel.rows.filter((r): r is Extract<TearSheetRow, { kind: "data" }> => r.kind === "data").map((r) => `${panelKey}:${r.label}`)
+  );
+
   function toggle(key: string) {
-    setExpanded((cur) => (cur === key ? null : key));
+    setExpanded((cur) => {
+      const next = new Set(cur);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   }
 
   return (
     <div className="p-6" style={{ background: "var(--background)" }}>
+      <div className="mb-3 flex justify-end gap-3 text-xs font-semibold text-[var(--accent)]">
+        <button type="button" onClick={() => setExpanded(new Set(allKeys))} className="hover:opacity-80">
+          Expand all
+        </button>
+        <span className="text-[var(--border-strong)]">·</span>
+        <button type="button" onClick={() => setExpanded(new Set())} className="hover:opacity-80">
+          Collapse all
+        </button>
+      </div>
       <div className="grid grid-cols-1 gap-y-5 lg:grid-cols-2 lg:gap-x-8">
         {panels.map(([key, panel]) => (
           <PanelTable
