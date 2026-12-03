@@ -118,8 +118,9 @@ function PanelTable({
 /** Institutional sell-side research-note style "tear sheet" — six panels
  * (Profit model / Balance sheet / Growth & margins / Ratios / Cash flow /
  * Valuation) in a 2-column x 3-row grid, deliberately flat (no card
- * chrome, pure black-on-white) rather than matching the rest of the
- * site's navy design system — that's the point of the format. DOM order
+ * chrome — sits on the page's own background instead of a white card)
+ * rather than matching the rest of the site's navy design system — that's
+ * the point of the format. DOM order
  * profit/balance/growth/ratios/cashflow/valuation fills the grid
  * row-major, so it degrades to the same reading order on a single
  * mobile column. */
@@ -134,7 +135,7 @@ export function TearSheet({ data }: { data: TearSheetData }) {
   ];
 
   return (
-    <div className="bg-white p-6" style={{ background: "#ffffff" }}>
+    <div className="p-6" style={{ background: "var(--background)" }}>
       <div className="grid grid-cols-1 gap-y-5 lg:grid-cols-2 lg:gap-x-8">
         {panels.map((panel, i) => (
           <PanelTable key={i} panel={panel} periods={data.periods} currencyUnit={data.currencyUnit} />

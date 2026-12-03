@@ -92,7 +92,7 @@ export function AnalysisTab({
           Illustrative template — shown with sample data pending a projection model wired to this
           company&apos;s own figures.
         </p>
-        <div className="overflow-x-auto border border-[var(--border)]">
+        <div className="overflow-x-auto">
           <TearSheet data={DEFAULT_TEAR_SHEET_DATA} />
         </div>
       </section>
