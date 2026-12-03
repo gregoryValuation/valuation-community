@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { FiscalSeries } from "./types";
 import { downloadCsv, downloadXlsx, type ExportSheet } from "./export-table";
+import { SLATE } from "./slate-theme";
 
 type StatementKey = "income" | "balance" | "cashflow";
 
@@ -15,36 +16,87 @@ function fmtMoney(v: number | null): string {
   return `${sign}$${abs.toFixed(0)}`;
 }
 
-type Row = { label: string; values: (number | null)[] };
+function last<T>(arr: T[], n: number): T[] {
+  return arr.slice(Math.max(0, arr.length - n));
+}
+
+type Row = { label: string; values: (number | null)[]; summary?: boolean };
 type Section = { title?: string; rows: Row[] };
 
-function Statement({ years, rows }: { years: string[]; rows: Row[] }) {
+const TABULAR = { fontVariantNumeric: "tabular-nums" as const };
+
+/** Same card chrome as the Tear Sheet (slate-theme.ts) — white card,
+ * hairline row dividers instead of zebra striping, a hover highlight,
+ * and bolded/shaded subtotal rows — so the Financials tab reads as part
+ * of the same system instead of its own plainer table style. */
+function Statement({ title, years, rows }: { title?: string; years: string[]; rows: Row[] }) {
   return (
-    <div className="overflow-x-auto border border-[var(--border)]">
-      <table className="w-full min-w-[640px] text-sm">
-        <thead>
-          <tr className="bg-[var(--panel-hover)]">
-            <th className="px-4 py-2 text-left font-semibold text-[var(--muted)]">Fiscal Year</th>
-            {years.map((y) => (
-              <th key={y} className="mono px-4 py-2 text-right font-semibold text-[var(--muted)]">
-                {y.slice(0, 4)}
-              </th>
+    <div
+      className="overflow-hidden rounded-xl bg-white"
+      style={{ border: `1px solid ${SLATE.cardBorder}`, boxShadow: SLATE.cardShadow }}
+    >
+      {title && (
+        <div className="px-4 py-3" style={{ borderBottom: `1px solid ${SLATE.headerDivider}` }}>
+          <span style={{ color: SLATE.titleText, fontSize: 14, fontWeight: 600 }}>{title}</span>
+        </div>
+      )}
+      <div className="overflow-x-auto">
+        <table
+          className="w-full border-collapse"
+          style={{ fontSize: "11px", lineHeight: 1.5, color: SLATE.bodyText, tableLayout: "fixed" }}
+        >
+          <colgroup>
+            <col style={{ width: "26%" }} />
+            {years.map((_, i) => (
+              <col key={i} style={{ width: `${74 / years.length}%` }} />
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.label} className="border-t border-[var(--border)]">
-              <td className="px-4 py-2 text-[var(--ink)]">{r.label}</td>
-              {r.values.map((v, i) => (
-                <td key={i} className="mono px-4 py-2 text-right text-[var(--ink)]">
-                  {fmtMoney(v)}
-                </td>
+          </colgroup>
+          <thead>
+            <tr>
+              <th className="px-3 py-2 pr-2 text-left font-normal" />
+              {years.map((y) => (
+                <th
+                  key={y}
+                  className="px-1 py-2 text-right text-[10.5px] font-medium"
+                  style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}`, ...TABULAR }}
+                >
+                  {y.slice(0, 4)}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label} className="hover:bg-[#f8fafc]" style={{ background: r.summary ? SLATE.summaryBg : undefined }}>
+                <td
+                  className="px-3 py-1.5 pr-2 text-left align-top"
+                  style={{
+                    borderBottom: `1px solid ${SLATE.rowDivider}`,
+                    fontWeight: r.summary ? 600 : 400,
+                    color: r.summary ? SLATE.titleText : SLATE.bodyText,
+                  }}
+                >
+                  {r.label}
+                </td>
+                {r.values.map((v, i) => (
+                  <td
+                    key={i}
+                    className="px-1 py-1.5 text-right align-top"
+                    style={{
+                      borderBottom: `1px solid ${SLATE.rowDivider}`,
+                      fontWeight: r.summary ? 600 : 400,
+                      color: r.summary ? SLATE.titleText : SLATE.bodyText,
+                      ...TABULAR,
+                    }}
+                  >
+                    {fmtMoney(v)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -61,23 +113,37 @@ function sectionsToSheet(name: string, years: string[], sections: Section[]): Ex
   return { name, rows };
 }
 
+const RANGE_OPTIONS: { label: string; years: number | "all" }[] = [
+  { label: "1Y", years: 1 },
+  { label: "3Y", years: 3 },
+  { label: "5Y", years: 5 },
+  { label: "All", years: "all" },
+];
+
 export function FinancialsTab({ ticker, series }: { ticker: string; series: FiscalSeries }) {
   const [statement, setStatement] = useState<StatementKey>("income");
-  const years = series.fiscalYears;
+  const [range, setRange] = useState<number | "all">(5);
+
+  const years = useMemo(
+    () => (range === "all" ? series.fiscalYears : last(series.fiscalYears, range)),
+    [series.fiscalYears, range]
+  );
+  const windowed = (values: (number | null)[]) =>
+    range === "all" ? values : last(values, Math.min(range, series.fiscalYears.length));
 
   const incomeSections: Section[] = [
     {
       rows: [
-        { label: "Revenue", values: series.revenue },
-        { label: "Cost of Goods Sold", values: series.cogs },
-        { label: "Gross Profit", values: series.grossProfit },
-        { label: "Research & Development", values: series.researchDevelopment },
-        { label: "SG&A", values: series.sga },
-        { label: "Operating Income (EBIT)", values: series.ebit },
-        { label: "Interest Expense", values: series.interestExpense },
-        { label: "Pretax Income", values: series.pretaxIncome },
-        { label: "Income Tax Expense", values: series.taxExpense },
-        { label: "Net Income", values: series.netIncome },
+        { label: "Revenue", values: windowed(series.revenue) },
+        { label: "Cost of Goods Sold", values: windowed(series.cogs) },
+        { label: "Gross Profit", values: windowed(series.grossProfit), summary: true },
+        { label: "Research & Development", values: windowed(series.researchDevelopment) },
+        { label: "SG&A", values: windowed(series.sga) },
+        { label: "Operating Income (EBIT)", values: windowed(series.ebit), summary: true },
+        { label: "Interest Expense", values: windowed(series.interestExpense) },
+        { label: "Pretax Income", values: windowed(series.pretaxIncome), summary: true },
+        { label: "Income Tax Expense", values: windowed(series.taxExpense) },
+        { label: "Net Income", values: windowed(series.netIncome), summary: true },
       ],
     },
   ];
@@ -85,20 +151,20 @@ export function FinancialsTab({ ticker, series }: { ticker: string; series: Fisc
   const balanceSections: Section[] = [
     {
       rows: [
-        { label: "Total Assets", values: series.totalAssets },
-        { label: "Current Assets", values: series.currentAssets },
-        { label: "Inventory", values: series.inventory },
-        { label: "Accounts Receivable", values: series.accountsReceivable },
-        { label: "Cash & ST Investments", values: series.cash },
-        { label: "Total Liabilities", values: series.totalLiabilities },
-        { label: "Current Liabilities", values: series.currentLiabilities },
-        { label: "Accounts Payable", values: series.accountsPayable },
-        { label: "Long-Term Debt", values: series.ltDebt },
-        { label: "Short-Term Debt", values: series.stDebt },
-        { label: "Total Stockholders' Equity", values: series.totalEquity },
-        { label: "Minority Interest", values: series.minorityInterest },
-        { label: "Preferred Stock", values: series.preferredStock },
-        { label: "Diluted Shares Outstanding", values: series.dilutedShares },
+        { label: "Total Assets", values: windowed(series.totalAssets), summary: true },
+        { label: "Current Assets", values: windowed(series.currentAssets) },
+        { label: "Inventory", values: windowed(series.inventory) },
+        { label: "Accounts Receivable", values: windowed(series.accountsReceivable) },
+        { label: "Cash & ST Investments", values: windowed(series.cash) },
+        { label: "Total Liabilities", values: windowed(series.totalLiabilities), summary: true },
+        { label: "Current Liabilities", values: windowed(series.currentLiabilities) },
+        { label: "Accounts Payable", values: windowed(series.accountsPayable) },
+        { label: "Long-Term Debt", values: windowed(series.ltDebt) },
+        { label: "Short-Term Debt", values: windowed(series.stDebt) },
+        { label: "Total Stockholders' Equity", values: windowed(series.totalEquity), summary: true },
+        { label: "Minority Interest", values: windowed(series.minorityInterest) },
+        { label: "Preferred Stock", values: windowed(series.preferredStock) },
+        { label: "Diluted Shares Outstanding", values: windowed(series.dilutedShares) },
       ],
     },
   ];
@@ -107,28 +173,28 @@ export function FinancialsTab({ ticker, series }: { ticker: string; series: Fisc
     {
       title: "Operating Activities",
       rows: [
-        { label: "Net Income", values: series.netIncome },
-        { label: "Depreciation & Amortization", values: series.da },
-        { label: "Stock-Based Compensation", values: series.shareBasedCompensation },
-        { label: "Operating Cash Flow", values: series.operatingCashFlow },
+        { label: "Net Income", values: windowed(series.netIncome) },
+        { label: "Depreciation & Amortization", values: windowed(series.da) },
+        { label: "Stock-Based Compensation", values: windowed(series.shareBasedCompensation) },
+        { label: "Operating Cash Flow", values: windowed(series.operatingCashFlow), summary: true },
       ],
     },
     {
       title: "Investing Activities",
       rows: [
-        { label: "Capital Expenditures", values: series.capex },
-        { label: "Investing Cash Flow", values: series.investingCashFlow },
+        { label: "Capital Expenditures", values: windowed(series.capex) },
+        { label: "Investing Cash Flow", values: windowed(series.investingCashFlow), summary: true },
       ],
     },
     {
       title: "Financing Activities",
       rows: [
-        { label: "Dividends Paid", values: series.dividendsPaid },
-        { label: "Share Repurchases", values: series.shareRepurchases },
-        { label: "Financing Cash Flow", values: series.financingCashFlow },
+        { label: "Dividends Paid", values: windowed(series.dividendsPaid) },
+        { label: "Share Repurchases", values: windowed(series.shareRepurchases) },
+        { label: "Financing Cash Flow", values: windowed(series.financingCashFlow), summary: true },
       ],
     },
-    { rows: [{ label: "Net Change in Cash", values: series.netChangeInCash }] },
+    { rows: [{ label: "Net Change in Cash", values: windowed(series.netChangeInCash), summary: true }] },
   ];
 
   const STATEMENT_LABEL: Record<StatementKey, string> = {
@@ -142,11 +208,10 @@ export function FinancialsTab({ ticker, series }: { ticker: string; series: Fisc
     cashflow: cashflowSections,
   };
 
+  const exportBaseName = `${ticker}-${statement}-statement`;
   function exportSheet(): ExportSheet {
     return sectionsToSheet(STATEMENT_LABEL[statement], years, STATEMENT_SECTIONS[statement]);
   }
-
-  const exportBaseName = `${ticker}-${statement}-statement`;
 
   return (
     <div>
@@ -154,7 +219,23 @@ export function FinancialsTab({ ticker, series }: { ticker: string; series: Fisc
         <p className="text-xs text-[var(--muted)]">
           As reported to the SEC (XBRL, 10-K filings) — raw figures, no adjustments.
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <div className="flex overflow-hidden rounded-full" style={{ border: `1px solid ${SLATE.cardBorder}` }}>
+            {RANGE_OPTIONS.map((opt) => (
+              <button
+                key={opt.label}
+                type="button"
+                onClick={() => setRange(opt.years)}
+                className="px-3 py-1 text-xs font-semibold"
+                style={{
+                  background: range === opt.years ? "var(--accent)" : "#ffffff",
+                  color: range === opt.years ? "#ffffff" : SLATE.bodyText,
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={() => downloadCsv(`${exportBaseName}.csv`, [exportSheet()])}
@@ -200,14 +281,7 @@ export function FinancialsTab({ ticker, series }: { ticker: string; series: Fisc
       {statement === "cashflow" && (
         <div className="flex flex-col gap-5">
           {cashflowSections.map((section, i) => (
-            <div key={i}>
-              {section.title && (
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-                  {section.title}
-                </p>
-              )}
-              <Statement years={years} rows={section.rows} />
-            </div>
+            <Statement key={i} title={section.title} years={years} rows={section.rows} />
           ))}
         </div>
       )}

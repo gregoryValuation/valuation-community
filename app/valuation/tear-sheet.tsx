@@ -10,24 +10,7 @@ import {
   type TearSheetRow,
 } from "./tear-sheet-data";
 import { downloadCsv, downloadXlsx, type ExportSheet } from "./export-table";
-
-// Scoped "modern financial dashboard" slate palette for this component —
-// deliberately its own system (not the site's navy tokens), matching a
-// Bloomberg/IBKR-style neutral grid rather than the site's editorial look.
-const SLATE = {
-  cardBorder: "#E2E8F0",
-  cardShadow: "0 1px 3px rgba(15, 23, 42, 0.04)",
-  titleText: "#0F172A",
-  headerDate: "#64748B",
-  bodyText: "#334155",
-  summaryBg: "#F8FAFC",
-  summaryBorderTop: "#CBD5E1",
-  rowDivider: "#F1F5F9",
-  headerDivider: "#E2E8F0",
-  unitBadgeBg: "#F1F5F9",
-  unitBadgeText: "#64748B",
-  openBg: "#F1F5F9",
-};
+import { SLATE } from "./slate-theme";
 
 /** Negative amounts/multiples/days use parens, e.g. "(4,081.1)" — never a
  * minus sign. Growth-rate percentages are the one exception and keep the
