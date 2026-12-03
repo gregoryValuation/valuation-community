@@ -25,12 +25,14 @@ function fmtPct1(v: number | null): string {
 }
 
 export function AnalysisTab({
+  ticker,
   series,
   ratios,
   costWaterfall,
   historicalMultiples,
   returnsAndLeverage,
 }: {
+  ticker: string;
   series: FiscalSeries;
   ratios: HistoricalRatios;
   costWaterfall: WaterfallStep[] | null;
@@ -54,7 +56,7 @@ export function AnalysisTab({
           Financial Summary Tear Sheet
         </div>
         <div className="overflow-x-auto">
-          <TearSheet data={tearSheetData} />
+          <TearSheet data={tearSheetData} ticker={ticker} />
         </div>
       </section>
 

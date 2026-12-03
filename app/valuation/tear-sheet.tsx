@@ -9,6 +9,7 @@ import {
   type TearSheetPanel,
   type TearSheetRow,
 } from "./tear-sheet-data";
+import { downloadCsv, downloadXlsx, type ExportSheet } from "./export-table";
 
 // Scoped "modern financial dashboard" slate palette for this component —
 // deliberately its own system (not the site's navy tokens), matching a
@@ -23,7 +24,6 @@ const SLATE = {
   summaryBorderTop: "#CBD5E1",
   rowDivider: "#F1F5F9",
   headerDivider: "#E2E8F0",
-  negative: "#E11D48",
   unitBadgeBg: "#F1F5F9",
   unitBadgeText: "#64748B",
   openBg: "#F1F5F9",
@@ -100,7 +100,7 @@ function MiniBarChart({
         const isNeg = v != null && v < 0;
         return (
           <div key={p} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-            <span className="text-[10px]" style={{ color: isNeg ? SLATE.negative : SLATE.bodyText, ...TABULAR }}>
+            <span className="text-[10px]" style={{ color: SLATE.bodyText, ...TABULAR }}>
               {v == null ? "" : formatFinancialValue(v, format)}
             </span>
             <div className="flex w-full flex-1 items-end">
@@ -108,7 +108,7 @@ function MiniBarChart({
                 className="w-full rounded-t"
                 style={{
                   height: `${barHeightPct}%`,
-                  background: isNeg ? SLATE.negative : "var(--accent)",
+                  background: isNeg ? "var(--down)" : "var(--accent)",
                 }}
               />
             </div>
@@ -159,7 +159,7 @@ function PanelTable({
       <div className="overflow-x-auto">
         <table
           className="w-full border-collapse"
-          style={{ fontSize: "13px", lineHeight: 1.55, color: SLATE.bodyText, tableLayout: "fixed" }}
+          style={{ fontSize: "11px", lineHeight: 1.5, color: SLATE.bodyText, tableLayout: "fixed" }}
         >
           <colgroup>
             <col style={{ width: "38%" }} />
@@ -169,11 +169,11 @@ function PanelTable({
           </colgroup>
           <thead>
             <tr>
-              <th className="px-4 py-2 pr-2 text-left font-normal" />
+              <th className="px-3 py-2 pr-2 text-left font-normal" />
               {periods.map((p) => (
                 <th
                   key={p}
-                  className="px-1 py-2 text-right text-[12px] font-medium"
+                  className="px-1 py-2 text-right text-[10.5px] font-medium"
                   style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}`, ...TABULAR }}
                 >
                   {p}
@@ -208,7 +208,7 @@ function PanelTable({
                     }}
                   >
                     <td
-                      className="px-4 py-1.5 pr-2 text-left align-top"
+                      className="px-3 py-1.5 pr-2 text-left align-top"
                       style={{
                         borderBottom: `1px solid ${SLATE.rowDivider}`,
                         fontWeight: isSummary ? 600 : 400,
@@ -216,35 +216,32 @@ function PanelTable({
                         color: isSummary ? SLATE.titleText : SLATE.bodyText,
                       }}
                     >
-                      <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1">
                         <span
                           aria-hidden
-                          className="inline-block text-[11px] text-[var(--muted)] transition-transform"
+                          className="inline-block text-[10px] text-[var(--muted)] transition-transform"
                           style={{ transform: isOpen ? "rotate(90deg)" : "rotate(0deg)" }}
                         >
                           ▸
                         </span>
-                        {r.label}
+                        <span className="truncate">{r.label}</span>
                       </span>
                     </td>
-                    {r.values.map((v, j) => {
-                      const isNeg = v != null && v < 0;
-                      return (
-                        <td
-                          key={j}
-                          className="px-1 py-1.5 text-right align-top"
-                          style={{
-                            borderBottom: `1px solid ${SLATE.rowDivider}`,
-                            fontWeight: isSummary ? 600 : 400,
-                            fontStyle: isPerShare ? "italic" : "normal",
-                            color: isNeg ? SLATE.negative : isSummary ? SLATE.titleText : SLATE.bodyText,
-                            ...TABULAR,
-                          }}
-                        >
-                          {formatFinancialValue(v, r.format)}
-                        </td>
-                      );
-                    })}
+                    {r.values.map((v, j) => (
+                      <td
+                        key={j}
+                        className="px-1 py-1.5 text-right align-top"
+                        style={{
+                          borderBottom: `1px solid ${SLATE.rowDivider}`,
+                          fontWeight: isSummary ? 600 : 400,
+                          fontStyle: isPerShare ? "italic" : "normal",
+                          color: isSummary ? SLATE.titleText : SLATE.bodyText,
+                          ...TABULAR,
+                        }}
+                      >
+                        {formatFinancialValue(v, r.format)}
+                      </td>
+                    ))}
                   </tr>
                   {isOpen && (
                     <tr>
@@ -273,6 +270,30 @@ const RANGE_OPTIONS: { label: string; years: number | "all" }[] = [
   { label: "All", years: "all" },
 ];
 
+function panelToSheet(panel: TearSheetPanel, periods: string[], currencyUnit: string): ExportSheet {
+  const unitSuffix = panel.unit === "currency" ? ` (${currencyUnit})` : panel.unit === "percent" ? " (%)" : "";
+  const rows: (string | number | null)[][] = [[`${panel.title}${unitSuffix}`, ...periods]];
+  for (const r of panel.rows) {
+    if (r.kind === "spacer") {
+      rows.push([]);
+      continue;
+    }
+    rows.push([r.label, ...r.values.map((v) => formatFinancialValue(v, r.format))]);
+  }
+  return { name: panel.title, rows };
+}
+
+function buildExportSheets(data: TearSheetData): ExportSheet[] {
+  return [
+    panelToSheet(data.profitModel, data.periods, data.currencyUnit),
+    panelToSheet(data.balanceSheet, data.periods, data.currencyUnit),
+    panelToSheet(data.growthMargins, data.periods, data.currencyUnit),
+    panelToSheet(data.ratios, data.periods, data.currencyUnit),
+    panelToSheet(data.cashFlow, data.periods, data.currencyUnit),
+    panelToSheet(data.valuation, data.periods, data.currencyUnit),
+  ];
+}
+
 /** Sell-side "tear sheet" financials grid — six panels (Profit Model /
  * Balance Sheet / Growth & Margins / Ratios / Cash Flow Statement /
  * Valuation) in a 2-column x 3-row grid, built entirely from this
@@ -286,8 +307,10 @@ const RANGE_OPTIONS: { label: string; years: number | "all" }[] = [
  * grid offers a US$ mn/bn unit toggle and a 1Y/3Y/5Y/All range filter —
  * both are pure client-side reslices of the same fetched data, not a
  * second request. Click any row to expand an inline bar chart of that
- * line across the shown years; any number of rows can be open at once. */
-export function TearSheet({ data }: { data: TearSheetData }) {
+ * line across the shown years; any number of rows can be open at once.
+ * Export CSV/XLSX buttons download exactly what's currently shown
+ * (same range/unit selection), one sheet per panel. */
+export function TearSheet({ data, ticker }: { data: TearSheetData; ticker?: string }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [unit, setUnit] = useState<"mn" | "bn">("mn");
   const [range, setRange] = useState<number | "all">(5);
@@ -296,6 +319,8 @@ export function TearSheet({ data }: { data: TearSheetData }) {
     const sliced = sliceTearSheet(data, range);
     return unit === "bn" ? rescaleTearSheetToBillions(sliced) : sliced;
   }, [data, range, unit]);
+
+  const exportBaseName = `${ticker ?? "tear-sheet"}-financial-summary`;
 
   const panels: [string, TearSheetPanel][] = [
     ["profit", shown.profitModel],
@@ -356,7 +381,7 @@ export function TearSheet({ data }: { data: TearSheetData }) {
             ))}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setExpanded(new Set(allKeys))}
@@ -370,6 +395,20 @@ export function TearSheet({ data }: { data: TearSheetData }) {
             className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
           >
             Collapse all
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadCsv(`${exportBaseName}.csv`, buildExportSheets(shown))}
+            className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
+          >
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadXlsx(`${exportBaseName}.xlsx`, buildExportSheets(shown))}
+            className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
+          >
+            Export XLSX
           </button>
         </div>
       </div>

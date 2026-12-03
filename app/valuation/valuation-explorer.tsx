@@ -435,9 +435,10 @@ export function ValuationExplorer() {
             ))}
           </div>
 
-          {tab === "financials" && <FinancialsTab series={data.series} />}
+          {tab === "financials" && <FinancialsTab ticker={data.ticker} series={data.series} />}
           {tab === "analysis" && (
             <AnalysisTab
+              ticker={data.ticker}
               series={data.series}
               ratios={data.ratios}
               costWaterfall={data.costWaterfall}
