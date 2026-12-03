@@ -119,7 +119,10 @@ export function buildTearSheetFromCompany(
   const n = series.fiscalYears.length;
   const take = <T,>(arr: T[]) => last(arr, Math.min(yearsToShow, n));
 
-  const periods = take(series.fiscalYears);
+  // Column headers are just the fiscal year (e.g. "2024") instead of the
+  // full ISO date — the full date was wrapping inside the narrow period
+  // columns and eating into the room available for the actual numbers.
+  const periods = take(series.fiscalYears).map((y) => y.slice(0, 4));
   const M = 1e6; // display in $ millions, institutional-note convention
 
   // ---- Profit model --------------------------------------------------

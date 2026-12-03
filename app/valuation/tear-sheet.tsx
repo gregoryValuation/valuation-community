@@ -162,9 +162,9 @@ function PanelTable({
           style={{ fontSize: "11px", lineHeight: 1.5, color: SLATE.bodyText, tableLayout: "fixed" }}
         >
           <colgroup>
-            <col style={{ width: "38%" }} />
+            <col style={{ width: "26%" }} />
             {periods.map((_, i) => (
-              <col key={i} style={{ width: `${62 / periods.length}%` }} />
+              <col key={i} style={{ width: `${74 / periods.length}%` }} />
             ))}
           </colgroup>
           <thead>
@@ -296,9 +296,11 @@ function buildExportSheets(data: TearSheetData): ExportSheet[] {
 
 /** Sell-side "tear sheet" financials grid — six panels (Profit Model /
  * Balance Sheet / Growth & Margins / Ratios / Cash Flow Statement /
- * Valuation) in a 2-column x 3-row grid, built entirely from this
+ * Valuation) stacked full-width, one per row, built entirely from this
  * company's own real historical data (see tear-sheet-data.ts) — no
- * forecasts, no invented figures. Each panel is its own white card on a
+ * forecasts, no invented figures. Full width (rather than a 2-column
+ * grid) so the period columns have enough room not to crowd the numbers
+ * at 5+ years of history. Each panel is its own white card on a
  * neutral slate grid (no zebra striping — just hairline row dividers and
  * a hover highlight), broker-dashboard style. Subtotal rows (EBITDA, Net
  * income, Total assets, ...) are bolded and shaded; per-share figures
@@ -412,7 +414,7 @@ export function TearSheet({ data, ticker }: { data: TearSheetData; ticker?: stri
           </button>
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-y-5 lg:grid-cols-2 lg:gap-x-8">
+      <div className="flex flex-col gap-5">
         {panels.map(([key, panel]) => (
           <PanelTable
             key={key}
