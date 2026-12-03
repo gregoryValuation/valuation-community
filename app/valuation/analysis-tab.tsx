@@ -50,9 +50,6 @@ export function AnalysisTab({
         <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
           Financial Summary Tear Sheet
         </div>
-        <p className="mb-3 text-xs text-[var(--muted)]">
-          Reported figures, last {tearSheetData.periods.length} fiscal years — click any row to chart it.
-        </p>
         <div className="overflow-x-auto">
           <TearSheet data={tearSheetData} />
         </div>

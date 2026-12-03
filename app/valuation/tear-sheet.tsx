@@ -45,6 +45,7 @@ export function formatFinancialValue(value: number | null, format: TearSheetForm
 }
 
 const TABULAR: CSSProperties = { fontVariantNumeric: "tabular-nums" };
+const HEADER_BLUE = "#e7f0fb";
 
 /** Compact moomoo/IBKR-style bar chart shown inline when a row is
  * clicked — plain CSS bars, not another lightweight-charts instance,
@@ -112,106 +113,117 @@ function PanelTable({
   const title = panel.usesCurrency ? `${panel.title} (${currencyUnit})` : panel.title;
 
   return (
-    <div className="overflow-x-auto">
-      <table
-        className="w-full border-collapse"
-        style={{
-          fontFamily: "Arial, Helvetica, -apple-system, sans-serif",
-          fontSize: "11.5px",
-          lineHeight: 1.55,
-          color: "var(--ink)",
-          tableLayout: "fixed",
-        }}
-      >
-        <colgroup>
-          <col style={{ width: "38%" }} />
-          {periods.map((_, i) => (
-            <col key={i} style={{ width: `${62 / periods.length}%` }} />
-          ))}
-        </colgroup>
-        <thead>
-          <tr>
-            <th
-              className="px-0 py-1.5 pr-2 text-left font-normal"
-              style={{ borderTop: "1.5px solid var(--ink)", borderBottom: "1.5px solid var(--ink)" }}
-            >
-              {title}
-            </th>
-            {periods.map((p) => (
-              <th
-                key={p}
-                className="px-1 py-1.5 text-right font-normal"
-                style={{ borderTop: "1.5px solid var(--ink)", borderBottom: "1.5px solid var(--ink)", ...TABULAR }}
-              >
-                {p}
-              </th>
+    <div className="card-soft overflow-hidden bg-[var(--panel)]">
+      <div className="px-4 py-2.5" style={{ background: HEADER_BLUE }}>
+        <span className="text-[12.5px] font-bold text-[var(--accent)]">{title}</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table
+          className="w-full border-collapse"
+          style={{
+            fontFamily: "Arial, Helvetica, -apple-system, sans-serif",
+            fontSize: "11.5px",
+            lineHeight: 1.55,
+            color: "var(--ink)",
+            tableLayout: "fixed",
+          }}
+        >
+          <colgroup>
+            <col style={{ width: "38%" }} />
+            {periods.map((_, i) => (
+              <col key={i} style={{ width: `${62 / periods.length}%` }} />
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {panel.rows.map((r, i) => {
-            if (r.kind === "spacer") {
-              return (
-                <tr key={i} aria-hidden="true">
-                  <td colSpan={periods.length + 1} style={{ height: "9px", padding: 0 }} />
-                </tr>
-              );
-            }
-            const rowKey = `${panelKey}:${r.label}`;
-            const isOpen = expanded.has(rowKey);
-            return (
-              <Fragment key={i}>
-                <tr
-                  onClick={() => onToggle(rowKey)}
-                  className="cursor-pointer"
-                  style={{ background: isOpen ? "var(--panel-hover)" : "transparent" }}
+          </colgroup>
+          <thead>
+            <tr style={{ background: "var(--panel-hover)" }}>
+              <th className="px-4 py-1.5 pr-2 text-left font-semibold text-[var(--muted)]" />
+              {periods.map((p) => (
+                <th
+                  key={p}
+                  className="px-1 py-1.5 text-right font-semibold text-[var(--muted)]"
+                  style={{ borderBottom: "1px solid var(--border)", ...TABULAR }}
                 >
-                  <td className="px-0 py-[3px] pr-2 text-left align-top">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span
-                        aria-hidden
-                        className="inline-block text-[11px] text-[var(--muted)] transition-transform"
-                        style={{ transform: isOpen ? "rotate(90deg)" : "rotate(0deg)" }}
-                      >
-                        ▸
-                      </span>
-                      {r.label}
-                    </span>
-                  </td>
-                  {r.values.map((v, j) => (
-                    <td key={j} className="px-1 py-[3px] text-right align-top" style={TABULAR}>
-                      {formatFinancialValue(v, r.format)}
-                    </td>
-                  ))}
-                </tr>
-                {isOpen && (
-                  <tr>
-                    <td colSpan={periods.length + 1} style={{ padding: 0, background: "var(--panel-hover)" }}>
-                      <MiniBarChart periods={periods} values={r.values} format={r.format} />
-                    </td>
+                  {p}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {panel.rows.map((r, i) => {
+              if (r.kind === "spacer") {
+                return (
+                  <tr key={i} aria-hidden="true">
+                    <td colSpan={periods.length + 1} style={{ height: "10px", padding: 0 }} />
                   </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+                );
+              }
+              const rowKey = `${panelKey}:${r.label}`;
+              const isOpen = expanded.has(rowKey);
+              const zebra = i % 2 === 0 ? "var(--panel)" : "var(--panel-hover)";
+              return (
+                <Fragment key={i}>
+                  <tr
+                    onClick={() => onToggle(rowKey)}
+                    className="cursor-pointer"
+                    style={{ background: isOpen ? HEADER_BLUE : zebra }}
+                  >
+                    <td
+                      className="px-4 py-1.5 pr-2 text-left align-top"
+                      style={{ borderBottom: "1px solid var(--border)" }}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          aria-hidden
+                          className="inline-block text-[11px] text-[var(--muted)] transition-transform"
+                          style={{ transform: isOpen ? "rotate(90deg)" : "rotate(0deg)" }}
+                        >
+                          ▸
+                        </span>
+                        {r.label}
+                      </span>
+                    </td>
+                    {r.values.map((v, j) => (
+                      <td
+                        key={j}
+                        className="px-1 py-1.5 text-right align-top"
+                        style={{ borderBottom: "1px solid var(--border)", ...TABULAR }}
+                      >
+                        {formatFinancialValue(v, r.format)}
+                      </td>
+                    ))}
+                  </tr>
+                  {isOpen && (
+                    <tr>
+                      <td
+                        colSpan={periods.length + 1}
+                        style={{ padding: 0, background: "var(--panel)", borderBottom: "1px solid var(--border)" }}
+                      >
+                        <MiniBarChart periods={periods} values={r.values} format={r.format} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
-/** Institutional sell-side research-note style "tear sheet" — six panels
- * (Profit model / Balance sheet / Growth & margins / Ratios / Cash flow /
- * Valuation) in a 2-column x 3-row grid, built entirely from this
- * company's own real historical data (see tear-sheet-data.ts) — no
- * forecasts, no invented figures. Sits on the page's own background
- * rather than a white card. Click any row to expand an inline bar chart
- * of that line across the shown years, moomoo/IBKR-style — any number of
+/** Sell-side "tear sheet" financials grid — six panels (Profit model /
+ * Balance sheet / Growth & margins / Ratios / Cash flow / Valuation) in a
+ * 2-column x 3-row grid, built entirely from this company's own real
+ * historical data (see tear-sheet-data.ts) — no forecasts, no invented
+ * figures. Each panel is its own card-soft card with a light-blue header
+ * bar and zebra-striped rows, broker/bank-dashboard style (think IBKR)
+ * rather than a flat printed-note table. Click any row to expand an
+ * inline bar chart of that line across the shown years — any number of
  * rows can be open at once, with an Expand all / Collapse all shortcut
- * above the grid. DOM order
- * profit/balance/growth/ratios/cashflow/valuation fills the grid
- * row-major, so it degrades to the same reading order on a single
- * mobile column. */
+ * above the grid. DOM order profit/balance/growth/ratios/cashflow/
+ * valuation fills the grid row-major, so it degrades to the same reading
+ * order on a single mobile column. */
 export function TearSheet({ data }: { data: TearSheetData }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
@@ -238,13 +250,20 @@ export function TearSheet({ data }: { data: TearSheetData }) {
   }
 
   return (
-    <div className="p-6" style={{ background: "var(--background)" }}>
-      <div className="mb-3 flex justify-end gap-3 text-xs font-semibold text-[var(--accent)]">
-        <button type="button" onClick={() => setExpanded(new Set(allKeys))} className="hover:opacity-80">
+    <div>
+      <div className="mb-4 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setExpanded(new Set(allKeys))}
+          className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
+        >
           Expand all
         </button>
-        <span className="text-[var(--border-strong)]">·</span>
-        <button type="button" onClick={() => setExpanded(new Set())} className="hover:opacity-80">
+        <button
+          type="button"
+          onClick={() => setExpanded(new Set())}
+          className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
+        >
           Collapse all
         </button>
       </div>
