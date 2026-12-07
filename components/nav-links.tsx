@@ -2,12 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 
 function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const active = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
+  const ref = useRef<HTMLAnchorElement>(null);
+
+  // After a client-side nav, the just-clicked link stays the focused DOM
+  // node, and some browsers keep showing :focus-visible on it even though
+  // the interaction was a mouse click — stacking the custom focus ring on
+  // top of the underline this link already shows for being the active
+  // route. Blurring once it becomes active clears the stray ring.
+  useEffect(() => {
+    if (active) ref.current?.blur();
+  }, [active]);
+
   return (
     <Link
+      ref={ref}
       href={href}
       className="pb-1"
       style={{

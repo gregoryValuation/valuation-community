@@ -281,6 +281,7 @@ export function PortfolioLab() {
         textColor: "#5b6472",
         attributionLogo: false,
       },
+      localization: { locale: "en-US" },
       grid: {
         vertLines: { color: "#eef1f5" },
         horzLines: { color: "#eef1f5" },

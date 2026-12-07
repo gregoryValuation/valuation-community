@@ -6,39 +6,15 @@ import { FinancialsTab } from "./financials-tab";
 import { AnalysisTab } from "./analysis-tab";
 import { CompsTab } from "./comps-tab";
 import { SingleLineChart, CHART_BLUE } from "./trend-chart";
-import { IndexComparisonChart } from "./index-comparison-chart";
+import { MacroPanel } from "./macro-panel";
+import { BenchmarkTable } from "./benchmark-table";
+import { SectorMultiplesTable } from "./sector-multiples-table";
+import { SLATE } from "./slate-theme";
 
 type TabKey = "financials" | "analysis" | "comps";
 type Suggestion = { ticker: string; name: string };
 
-const POPULAR_TICKERS = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "BRK.B", "JPM", "MCD", "WMT", "COST"];
-
-// Static — confirmed against each company's real NASDAQ company-profile
-// classification rather than fabricated. Rendered on every landing-page
-// view (no live fetch just for 3 marketing cards).
-const SAMPLE_REPORTS: { ticker: string; name: string; sector: string; industry: string }[] = [
-  { ticker: "AAPL", name: "Apple Inc.", sector: "Technology", industry: "Computer Manufacturing" },
-  { ticker: "MCD", name: "McDonald's Corp.", sector: "Consumer Discretionary", industry: "Restaurants" },
-  { ticker: "JPM", name: "JPMorgan Chase & Co.", sector: "Finance", industry: "Major Banks" },
-];
-
-const CAPABILITIES = [
-  {
-    title: "Standardized SEC Financials",
-    body: "Multi-year Income Statements, Balance Sheets, and Cash Flow Statements parsed directly from 10-K filings — clean, comparable, and ready for analysis.",
-    icon: "document" as const,
-  },
-  {
-    title: "Key Ratios & Capital Efficiency",
-    body: "Track historical margins, turnover, ROE/ROA, and leverage to assess fundamental business quality at a glance.",
-    icon: "trending" as const,
-  },
-  {
-    title: "Comps-Based Valuation",
-    body: "Build a peer group from US-listed companies, choose your multiples (P/E, P/B, EV/EBITDA and more), and get an implied share price you control.",
-    icon: "scale" as const,
-  },
-];
+const RECENT_STORAGE_KEY = "valuation_recent_tickers";
 
 function logoUrl(ticker: string) {
   return `https://raw.githubusercontent.com/davidepalazzo/ticker-logos/main/ticker_icons/${ticker}.png`;
@@ -69,17 +45,6 @@ function KpiTile({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ArrowLink({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="group inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent)]">
-      {children}
-      <span aria-hidden className="inline-block transition-transform group-hover:translate-x-1">
-        →
-      </span>
-    </span>
-  );
-}
-
 function LogoOrMonogram({ ticker, companyName }: { ticker: string; companyName: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
@@ -101,32 +66,6 @@ function LogoOrMonogram({ ticker, companyName }: { ticker: string; companyName: 
   );
 }
 
-function CapabilityIcon({ kind }: { kind: "document" | "scale" | "trending" }) {
-  const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  return (
-    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#eff6ff] text-[var(--accent)]">
-      {kind === "document" && (
-        <svg {...common}>
-          <path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
-          <path d="M14 3v4h4" />
-          <path d="M9 13h6M9 16.5h6" />
-        </svg>
-      )}
-      {kind === "scale" && (
-        <svg {...common}>
-          <path d="M5 20h14M8 20V11M12 20V6M16 20v8" />
-        </svg>
-      )}
-      {kind === "trending" && (
-        <svg {...common}>
-          <path d="M4 16l5-5 4 4 7-8" />
-          <path d="M16 7h4v4" />
-        </svg>
-      )}
-    </div>
-  );
-}
-
 export function ValuationExplorer() {
   const [tickerInput, setTickerInput] = useState("");
   const [data, setData] = useState<ValuationPayload | null>(null);
@@ -135,9 +74,60 @@ export function ValuationExplorer() {
   const [tab, setTab] = useState<TabKey>("financials");
 
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [inputFocused, setInputFocused] = useState(false);
+  // Lazy initializer (not an effect) — only needs to run once, reading
+  // localStorage synchronously during the initial client render.
+  const [recentTickers, setRecentTickers] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const stored = window.localStorage.getItem(RECENT_STORAGE_KEY);
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
+  });
   const debounceRef = useRef<number | null>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  function recordRecent(t: string) {
+    setRecentTickers((cur) => {
+      const next = [t, ...cur.filter((x) => x !== t)].slice(0, 6);
+      try {
+        window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore quota/availability issues — recents are a nicety, not critical
+      }
+      return next;
+    });
+  }
+
+  function removeRecent(t: string) {
+    setRecentTickers((cur) => {
+      const next = cur.filter((x) => x !== t);
+      try {
+        window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore quota/availability issues — recents are a nicety, not critical
+      }
+      return next;
+    });
+  }
+
+  // "/" or Cmd+K/Ctrl+K focuses the search box from anywhere on the page,
+  // matching the convention most research tools (and this site's own
+  // feel) use for a quick-jump search.
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if ((e.key === "/" && !typing) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   useEffect(() => {
     if (debounceRef.current) window.clearTimeout(debounceRef.current);
@@ -160,24 +150,27 @@ export function ValuationExplorer() {
   }, [tickerInput]);
 
   // Click-outside-to-close instead of an onBlur timer — more robust, and
-  // doesn't race against a suggestion's own click handler.
+  // doesn't race against a suggestion's own click handler. Closes by
+  // clearing `suggestions` (not a separate focus flag) so re-typing in an
+  // already-focused box (e.g. right after picking a result) reliably
+  // reopens the dropdown instead of needing a re-click to "reactivate" it.
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
-        setInputFocused(false);
+        setSuggestions([]);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const dropdownVisible = inputFocused && suggestions.length > 0;
+  const dropdownVisible = suggestions.length > 0;
 
   async function search(symbol?: string) {
     const target = (symbol ?? tickerInput).trim().toUpperCase();
     if (!target) return;
     setTickerInput(target);
-    setInputFocused(false);
+    setSuggestions([]);
     setLoading(true);
     setError(null);
     try {
@@ -190,6 +183,7 @@ export function ValuationExplorer() {
       }
       setData(json);
       setTab("financials");
+      recordRecent(target);
     } catch {
       setError("Network error — please try again.");
       setData(null);
@@ -201,11 +195,11 @@ export function ValuationExplorer() {
   return (
     <div>
       {!data && (
-        <div className="grid gap-10 py-10 sm:grid-cols-[1.35fr_1fr] sm:items-center">
+        <div className="grid gap-8 py-8 sm:grid-cols-[1.35fr_1fr] sm:items-start">
           <div>
-            <h1 className="serif mb-3 text-[40px] font-bold leading-tight text-[var(--ink)]">Valuation</h1>
-            <p className="mb-7 max-w-[540px] text-[15.5px] leading-[1.6] text-[var(--muted)]">
-              Coverage: US-listed public companies · Data Source: SEC EDGAR filings (10-K).
+            <h1 className="serif mb-2 text-[34px] font-bold leading-tight text-[var(--ink)]">Valuation</h1>
+            <p className="mb-4 text-xs text-[var(--muted)]">
+              US-listed SEC filers · 10-year standardized 10-K data · live comps engine
             </p>
 
             <div ref={searchBoxRef} className="relative w-full max-w-[600px]">
@@ -223,13 +217,20 @@ export function ValuationExplorer() {
                     <path d="m20 20-3.5-3.5" />
                   </svg>
                   <input
+                    ref={searchInputRef}
                     value={tickerInput}
                     onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
-                    onFocus={() => setInputFocused(true)}
                     onKeyDown={(e) => e.key === "Enter" && search()}
-                    placeholder="Search by US ticker or company name (e.g., AAPL, Microsoft)…"
-                    className="mono h-12 w-full rounded-[10px] border border-[var(--border)] bg-[var(--panel)] pl-10 pr-3 text-sm uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--muted)]"
+                    placeholder="Search by US ticker or company name…"
+                    className="mono h-11 w-full rounded-md border border-[var(--border)] bg-[var(--panel)] pl-10 pr-16 text-sm uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--muted)]"
                   />
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[10px] font-semibold normal-case"
+                    style={{ borderColor: SLATE.cardBorder, color: SLATE.headerDate }}
+                  >
+                    /
+                  </span>
                   {dropdownVisible && (
                     <div className="card-soft absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden bg-[var(--panel)] text-left shadow-[0_10px_25px_rgba(15,23,42,0.1)]">
                       {suggestions.map((s) => (
@@ -258,7 +259,7 @@ export function ValuationExplorer() {
                   type="button"
                   onClick={() => search()}
                   disabled={loading}
-                  className="h-12 rounded-[10px] bg-[var(--accent)] px-5 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
+                  className="h-11 rounded-md bg-[var(--accent)] px-5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
                 >
                   {loading ? "Loading…" : "Search"}
                 </button>
@@ -266,70 +267,58 @@ export function ValuationExplorer() {
             </div>
             {error && <p className="mt-3 text-sm text-[var(--down)]">{error}</p>}
 
-            <div className="mt-7 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-                Popular
-              </span>
-              {POPULAR_TICKERS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => search(t)}
-                  className="mono rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white"
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
+            {recentTickers.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  Recent
+                </span>
+                {recentTickers.map((t) => (
+                  <span
+                    key={t}
+                    className="mono flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--panel)] pl-3 pr-2 py-1 text-xs text-[var(--ink)]"
+                  >
+                    <button type="button" onClick={() => search(t)} className="hover:text-[var(--accent)]">
+                      {t}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeRecent(t)}
+                      className="text-[var(--muted)] hover:text-[var(--down)]"
+                      aria-label={`Remove ${t} from recent`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
-          <IndexComparisonChart />
+          <MacroPanel />
         </div>
       )}
 
       {!data && !loading && (
-        <div className="flex flex-col gap-12 pt-4">
+        <div className="flex flex-col gap-8 pt-2">
           <section>
-            <div className="grid gap-4 sm:grid-cols-3">
-              {CAPABILITIES.map((c) => (
-                <div key={c.title} className="card-soft card-hover bg-[var(--panel)] p-6 leading-[1.6]">
-                  <CapabilityIcon kind={c.icon} />
-                  <h3 className="mb-2 mt-3 text-sm font-semibold text-[var(--ink)]">{c.title}</h3>
-                  <p className="text-sm leading-relaxed text-[var(--muted)]">{c.body}</p>
-                </div>
-              ))}
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: SLATE.headerDate }}>
+                Benchmark Companies
+              </span>
+              <span className="text-[11px]" style={{ color: SLATE.headerDate }}>
+                Click a row to open its full model
+              </span>
             </div>
+            <BenchmarkTable onSelect={(t) => search(t)} />
           </section>
 
-          <section className="border-t border-[var(--border)] pt-10">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-              Explore Sample Reports
-            </p>
-            <p className="mb-5 text-sm text-[var(--muted)]">
-              Select a benchmark company below to inspect full historical financials and baseline
-              valuation data.
-            </p>
-            <div className="grid gap-4 sm:grid-cols-3">
-              {SAMPLE_REPORTS.map((r) => (
-                <button
-                  key={r.ticker}
-                  type="button"
-                  onClick={() => search(r.ticker)}
-                  className="card-soft card-hover flex flex-col items-start gap-2 bg-[var(--panel)] p-6 text-left leading-[1.6]"
-                >
-                  <div className="flex items-baseline gap-2">
-                    <span className="mono text-sm font-semibold text-[var(--ink)]">{r.ticker}</span>
-                    <span className="text-sm text-[var(--muted)]">{r.name}</span>
-                  </div>
-                  <span className="rounded-full bg-[var(--panel-hover)] px-2.5 py-0.5 text-xs text-[var(--muted)]">
-                    Sector: {r.sector}
-                  </span>
-                  <span className="text-xs text-[var(--muted)]">Industry: {r.industry}</span>
-                  <span className="text-xs text-[var(--muted)]">SEC 10-K filer</span>
-                  <ArrowLink>View Model</ArrowLink>
-                </button>
-              ))}
+          <section>
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: SLATE.headerDate }}>
+                Sector Valuation Multiples
+              </span>
             </div>
+            <SectorMultiplesTable onSelect={(t) => search(t)} />
           </section>
         </div>
       )}
@@ -344,6 +333,47 @@ export function ValuationExplorer() {
 
       {data && (
         <div className="fade-in-up">
+          <div ref={searchBoxRef} className="relative mb-4 w-full max-w-sm">
+            <svg
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              value={tickerInput}
+              onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
+              onKeyDown={(e) => e.key === "Enter" && search()}
+              placeholder="Search another company…"
+              className="mono h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--panel)] pl-9 pr-3 text-sm uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--muted)]"
+            />
+            {dropdownVisible && (
+              <div className="card-soft absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden bg-[var(--panel)] text-left shadow-[0_10px_25px_rgba(15,23,42,0.1)]">
+                {suggestions.map((s) => (
+                  <button
+                    key={s.ticker}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      search(s.ticker);
+                    }}
+                    className="flex w-full items-center gap-2 px-4 py-2.5 text-left hover:bg-[var(--panel-hover)]"
+                  >
+                    <span className="mono rounded bg-[var(--panel-hover)] px-1.5 py-0.5 text-xs font-semibold text-[var(--accent)]">
+                      {s.ticker}
+                    </span>
+                    <span className="truncate text-sm text-[var(--ink)]">{s.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="card-soft mb-8 grid gap-6 bg-[var(--panel)] p-6 sm:grid-cols-2">
             {/* Left half: identity + business description */}
             <div>
@@ -447,7 +477,17 @@ export function ValuationExplorer() {
             />
           )}
           {tab === "comps" && (
-            <CompsTab targetTicker={data.ticker} suggestedTickers={data.sameIndustryTickers} />
+            <CompsTab
+              key={data.ticker}
+              targetTicker={data.ticker}
+              targetIndustry={data.industry}
+              targetSector={data.sector}
+              targetMarketCap={
+                data.currentPrice != null
+                  ? data.currentPrice * (lastValue(data.series.dilutedShares) ?? 0) || null
+                  : null
+              }
+            />
           )}
         </div>
       )}

@@ -228,14 +228,19 @@ export type CompSnapshot = {
   ticker: string;
   companyName: string;
   price: number | null;
+  marketCap: number | null;
   eps: number | null;
   bvps: number | null;
   salesPerShare: number | null;
   ebitdaPerShare: number | null;
+  ebitPerShare: number | null;
+  fcfPerShare: number | null;
   pe: number | null;
   pb: number | null;
   ps: number | null;
+  pFcf: number | null;
   evToEbitda: number | null;
+  evToEbit: number | null;
   evToSales: number | null;
   // (net debt + minority interest + preferred stock) / diluted shares —
   // lets an EV-based implied value (multiple x per-share driver) bridge
@@ -255,14 +260,19 @@ export function computeCompSnapshot(
       ticker,
       companyName,
       price,
+      marketCap: null,
       eps: null,
       bvps: null,
       salesPerShare: null,
       ebitdaPerShare: null,
+      ebitPerShare: null,
+      fcfPerShare: null,
       pe: null,
       pb: null,
       ps: null,
+      pFcf: null,
       evToEbitda: null,
+      evToEbit: null,
       evToSales: null,
       bridgePerShare: null,
     };
@@ -273,6 +283,12 @@ export function computeCompSnapshot(
   const salesPerShare = divOrNull(s.revenue[i], shares);
   const ebitda = s.ebit[i] != null && s.da[i] != null ? s.ebit[i]! + s.da[i]! : null;
   const ebitdaPerShare = divOrNull(ebitda, shares);
+  const ebitPerShare = divOrNull(s.ebit[i], shares);
+  const fcf =
+    s.operatingCashFlow[i] != null && s.capex[i] != null
+      ? s.operatingCashFlow[i]! - Math.abs(s.capex[i]!)
+      : null;
+  const fcfPerShare = divOrNull(fcf, shares);
 
   const marketCap = price != null && shares != null ? price * shares : null;
   const ev =
@@ -292,15 +308,20 @@ export function computeCompSnapshot(
     ticker,
     companyName,
     price,
+    marketCap,
     eps,
     bvps,
     salesPerShare,
     ebitdaPerShare,
+    ebitPerShare,
+    fcfPerShare,
     bridgePerShare,
     pe: eps != null && eps > 0 ? divOrNull(price, eps) : null,
     pb: divOrNull(price, bvps),
     ps: divOrNull(price, salesPerShare),
+    pFcf: fcfPerShare != null && fcfPerShare > 0 ? divOrNull(price, fcfPerShare) : null,
     evToEbitda: ebitda != null && ebitda > 0 ? divOrNull(ev, ebitda) : null,
+    evToEbit: s.ebit[i] != null && s.ebit[i]! > 0 ? divOrNull(ev, s.ebit[i]) : null,
     evToSales: divOrNull(ev, s.revenue[i]),
   };
 }

@@ -1,55 +1,206 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CompSnapshot } from "./types";
+import { SLATE } from "./slate-theme";
 
-type MetricKey = "pe" | "pb" | "ps" | "evToEbitda" | "evToSales";
+type MetricKey = "pe" | "evToEbitda" | "pFcf" | "evToEbit" | "evToSales" | "pb" | "ps";
 
 const METRICS: { key: MetricKey; label: string; driver: keyof CompSnapshot; bridged: boolean }[] = [
   { key: "pe", label: "P/E", driver: "eps", bridged: false },
+  { key: "evToEbitda", label: "EV/EBITDA", driver: "ebitdaPerShare", bridged: true },
+  { key: "pFcf", label: "P/FCF", driver: "fcfPerShare", bridged: false },
+  { key: "evToEbit", label: "EV/EBIT", driver: "ebitPerShare", bridged: true },
+  { key: "evToSales", label: "EV/Sales", driver: "salesPerShare", bridged: true },
   { key: "pb", label: "P/B", driver: "bvps", bridged: false },
   { key: "ps", label: "P/S", driver: "salesPerShare", bridged: false },
-  { key: "evToEbitda", label: "EV/EBITDA", driver: "ebitdaPerShare", bridged: true },
-  { key: "evToSales", label: "EV/Sales", driver: "salesPerShare", bridged: true },
+];
+const DEFAULT_METRICS: MetricKey[] = ["pe", "evToEbitda", "pFcf"];
+
+type Suggestion = { ticker: string; name: string };
+type SmartSuggestion = { ticker: string; companyName: string; marketCap: number | null };
+
+type StatKey = "min" | "p25" | "median" | "mean" | "p75" | "max";
+const STAT_OPTIONS: { key: StatKey; label: string }[] = [
+  { key: "min", label: "Min" },
+  { key: "p25", label: "25th Pctl" },
+  { key: "median", label: "Median" },
+  { key: "mean", label: "Mean" },
+  { key: "p75", label: "75th Pctl" },
+  { key: "max", label: "Max" },
 ];
 
-function stats(values: (number | null)[]): { min: number | null; max: number | null; avg: number | null; median: number | null } {
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 1) return sorted[0];
+  const idx = (p / 100) * (sorted.length - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo];
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+type Stats = { min: number | null; p25: number | null; median: number | null; mean: number | null; p75: number | null; max: number | null };
+
+function stats(values: (number | null)[]): Stats {
   const v = values.filter((x): x is number => x != null).sort((a, b) => a - b);
-  if (v.length === 0) return { min: null, max: null, avg: null, median: null };
-  const avg = v.reduce((s, x) => s + x, 0) / v.length;
-  const mid = Math.floor(v.length / 2);
-  const median = v.length % 2 === 0 ? (v[mid - 1] + v[mid]) / 2 : v[mid];
-  return { min: v[0], max: v[v.length - 1], avg, median };
+  if (v.length === 0) return { min: null, p25: null, median: null, mean: null, p75: null, max: null };
+  const meanVal = v.reduce((s, x) => s + x, 0) / v.length;
+  return { min: v[0], p25: percentile(v, 25), median: percentile(v, 50), mean: meanVal, p75: percentile(v, 75), max: v[v.length - 1] };
 }
 
 function fmtMultiple(v: number | null): string {
   return v == null ? "—" : `${v.toFixed(1)}x`;
 }
+function fmtMarketCap(v: number | null): string {
+  if (v == null) return "market cap n/a";
+  if (v >= 1e12) return `$${(v / 1e12).toFixed(2)}T`;
+  if (v >= 1e9) return `$${(v / 1e9).toFixed(1)}B`;
+  if (v >= 1e6) return `$${(v / 1e6).toFixed(1)}M`;
+  return `$${v.toFixed(0)}`;
+}
+
+const TABULAR = { fontVariantNumeric: "tabular-nums" as const };
 
 export function CompsTab({
   targetTicker,
-  suggestedTickers,
+  targetIndustry,
+  targetSector,
+  targetMarketCap,
 }: {
   targetTicker: string;
-  suggestedTickers: string[];
+  targetIndustry: string | null;
+  targetSector: string | null;
+  targetMarketCap: number | null;
 }) {
-  const [compInput, setCompInput] = useState("");
   const [compTickers, setCompTickers] = useState<string[]>([]);
-  const [selectedMetrics, setSelectedMetrics] = useState<Set<MetricKey>>(
-    new Set(["pe", "pb", "evToEbitda"])
-  );
+  const [selectedMetrics, setSelectedMetrics] = useState<Set<MetricKey>>(new Set(DEFAULT_METRICS));
+  // Shared across both tables below: which peer stat is "the" reference
+  // (Comps table's summary row) and feeds "Your Multiple"'s default value
+  // in the Implied Valuation panel, when the user hasn't typed one in.
+  const [statMode, setStatMode] = useState<StatKey>("median");
+  const [yourMultiples, setYourMultiples] = useState<Partial<Record<MetricKey, number | null>>>({});
   const [target, setTarget] = useState<CompSnapshot | null>(null);
   const [comps, setComps] = useState<CompSnapshot[]>([]);
   const [failedComps, setFailedComps] = useState<string[]>([]);
-  const [yourMultiples, setYourMultiples] = useState<Record<string, number | null>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function addComp(ticker?: string) {
-    const t = (ticker ?? compInput).trim().toUpperCase();
+  const [smartSuggestions, setSmartSuggestions] = useState<SmartSuggestion[] | null>(null);
+
+  const [searchInput, setSearchInput] = useState("");
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const debounceRef = useRef<number | null>(null);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  // Smarter peer suggestions (market-cap + NASDAQ-industry filtered),
+  // fetched once per target company. No separate "suggested peers" shelf
+  // — these become the selected peer set directly, the moment the tab
+  // opens, so there's always something in both the card grid and the
+  // table with no manual step.
+  useEffect(() => {
+    let cancelled = false;
+    const id = window.setTimeout(() => {
+      const params = new URLSearchParams({ ticker: targetTicker });
+      if (targetIndustry) params.set("industry", targetIndustry);
+      if (targetSector) params.set("sector", targetSector);
+      if (targetMarketCap != null) params.set("marketCap", String(targetMarketCap));
+      fetch(`/api/comps/suggestions?${params.toString()}`)
+        .then((res) => (res.ok ? res.json() : { suggestions: [] }))
+        .then((json) => {
+          if (cancelled) return;
+          const list: SmartSuggestion[] = json.suggestions ?? [];
+          setSmartSuggestions(list);
+          setCompTickers((cur) => (cur.length === 0 ? list.slice(0, 4).map((s) => s.ticker) : cur));
+        })
+        .catch(() => {
+          if (!cancelled) setSmartSuggestions([]);
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetTicker]);
+
+  // Reactive instead of a "Run Comps" button — recomputes whenever the
+  // peer list changes, debounced so adding several peers quickly doesn't
+  // fire a request per keystroke. The Peer Group cards above are the only
+  // place that mutates compTickers; everything below just renders it.
+  useEffect(() => {
+    const id = window.setTimeout(
+      async () => {
+        if (compTickers.length === 0) {
+          setTarget(null);
+          setComps([]);
+          setFailedComps([]);
+          return;
+        }
+        setLoading(true);
+        setError(null);
+        try {
+          const res = await fetch("/api/comps", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ targetTicker, compTickers }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            setError(data.error ?? "Something went wrong.");
+            return;
+          }
+          setTarget(data.target);
+          setComps(data.comps);
+          setFailedComps(data.failedComps ?? []);
+        } catch {
+          setError("Network error — please try again.");
+        } finally {
+          setLoading(false);
+        }
+      },
+      compTickers.length === 0 ? 0 : 300
+    );
+    return () => window.clearTimeout(id);
+  }, [targetTicker, compTickers]);
+
+  // Ticker/company-name autocomplete for adding a peer — same debounced
+  // search + click-outside-close pattern as the main Valuation search box.
+  useEffect(() => {
+    if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(async () => {
+      if (!searchInput.trim()) {
+        setSuggestions([]);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/ticker-search?q=${encodeURIComponent(searchInput)}`);
+        const json = await res.json();
+        setSuggestions(json.results ?? []);
+      } catch {
+        setSuggestions([]);
+      }
+    }, 250);
+    return () => {
+      if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    };
+  }, [searchInput]);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSuggestions([]);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  function addComp(ticker: string) {
+    const t = ticker.trim().toUpperCase();
     if (!t || t === targetTicker.toUpperCase() || compTickers.includes(t)) return;
     setCompTickers([...compTickers, t]);
-    setCompInput("");
+    setSearchInput("");
+    setSuggestions([]);
   }
   function removeComp(t: string) {
     setCompTickers(compTickers.filter((c) => c !== t));
@@ -61,45 +212,15 @@ export function CompsTab({
     setSelectedMetrics(next);
   }
 
-  async function run() {
-    if (compTickers.length === 0) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/comps", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetTicker, compTickers }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Something went wrong.");
-        return;
-      }
-      setTarget(data.target);
-      setComps(data.comps);
-      setFailedComps(data.failedComps ?? []);
-      // Fill a sensible default (comp median) for any metric not yet
-      // touched by the user — never overwrite one they already edited.
-      const nextMultiples = { ...yourMultiples };
-      for (const m of METRICS) {
-        if (nextMultiples[m.key] == null) {
-          const s = stats(data.comps.map((c: CompSnapshot) => c[m.key] as number | null));
-          nextMultiples[m.key] = s.median;
-        }
-      }
-      setYourMultiples(nextMultiples);
-    } catch {
-      setError("Network error — please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
+  const dropdownVisible = suggestions.length > 0;
+  const compInfo = new Map(comps.map((c) => [c.ticker, c]));
+  const suggestionInfo = new Map((smartSuggestions ?? []).map((s) => [s.ticker, s]));
+  const activeMetrics = METRICS.filter((m) => selectedMetrics.has(m.key));
 
-  const rows = METRICS.filter((m) => selectedMetrics.has(m.key)).map((m) => {
-    const compValues = comps.map((c) => c[m.key] as number | null);
-    const s = stats(compValues);
-    const yourMultiple = yourMultiples[m.key] ?? null;
+  const impliedRows = activeMetrics.map((m) => {
+    const s = stats(comps.map((c) => c[m.key] as number | null));
+    const recommended = s[statMode];
+    const yourMultiple = yourMultiples[m.key] ?? recommended;
     const driverValue = target ? (target[m.driver] as number | null) : null;
     let impliedPrice: number | null = null;
     if (yourMultiple != null && driverValue != null) {
@@ -111,81 +232,124 @@ export function CompsTab({
 
   return (
     <div>
-      <p className="mb-6 text-sm text-[var(--muted)]">
-        Pick US-listed peer companies, adjust the multiples, and see the implied valuation.
+      <p className="mb-5 text-sm text-[var(--muted)]">
+        All multiples are LTM (trailing twelve months, from each company&apos;s latest 10-K).
       </p>
 
-      <div className="mb-6 border border-[var(--border)] bg-[var(--panel-hover)] p-5">
-        <div className="mb-4 flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-sm text-[var(--muted)]">
-            Add comparable
+      {/* Peer Group — the only place that adds/removes companies */}
+      <div
+        className="mb-5 overflow-hidden rounded-md bg-white"
+        style={{ border: `1px solid ${SLATE.cardBorder}` }}
+      >
+        <div className="flex flex-wrap items-center gap-3 px-4 py-2.5" style={{ borderBottom: `1px solid ${SLATE.headerDivider}` }}>
+          <div className="flex items-center gap-2">
+            <span style={{ color: SLATE.titleText, fontSize: 13, fontWeight: 600 }}>Peer Group</span>
+            <span
+              className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+              style={{ background: SLATE.unitBadgeBg, color: SLATE.unitBadgeText }}
+            >
+              {compTickers.length} SELECTED
+            </span>
+          </div>
+
+          <div ref={searchBoxRef} className="relative min-w-[220px] flex-1">
             <input
-              value={compInput}
-              onChange={(e) => setCompInput(e.target.value.toUpperCase())}
-              onKeyDown={(e) => e.key === "Enter" && addComp()}
-              placeholder="Enter US ticker, e.g. MSFT"
-              className="mono w-44 rounded border border-[var(--border)] bg-[var(--panel)] px-3 py-2 text-sm uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--muted)]"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && suggestions[0] && addComp(suggestions[0].ticker)}
+              placeholder="Search ticker or company (e.g. MSFT)..."
+              className="w-full rounded-md border px-3 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
+              style={{ borderColor: SLATE.cardBorder }}
             />
-          </label>
-          <button
-            type="button"
-            onClick={() => addComp()}
-            className="rounded border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--panel-hover)]"
-          >
-            + Add Peer
-          </button>
-          <button
-            type="button"
-            disabled={compTickers.length === 0 || loading}
-            onClick={run}
-            className="rounded bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-          >
-            {loading ? "Running…" : "Run Comps"}
-          </button>
+            {dropdownVisible && (
+              <div
+                className="absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden rounded-md bg-white text-left shadow-[0_10px_25px_rgba(15,23,42,0.1)]"
+                style={{ border: `1px solid ${SLATE.cardBorder}` }}
+              >
+                {suggestions.map((s) => (
+                  <button
+                    key={s.ticker}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      addComp(s.ticker);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[#f8fafc]"
+                  >
+                    <span className="mono rounded bg-[#f1f5f9] px-1.5 py-0.5 text-xs font-semibold" style={{ color: SLATE.titleText }}>
+                      {s.ticker}
+                    </span>
+                    <span className="truncate text-sm" style={{ color: SLATE.bodyText }}>
+                      {s.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setCompTickers((smartSuggestions ?? []).slice(0, 4).map((s) => s.ticker))}
+              className="text-xs font-semibold text-[var(--muted)] hover:text-[var(--accent)]"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => setCompTickers([])}
+              className="text-xs font-semibold text-[var(--muted)] hover:text-[var(--down)]"
+            >
+              Clear all
+            </button>
+          </div>
         </div>
 
-        {suggestedTickers.length > 0 && (
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Same Industry (US Peers)
-            </span>
-            {suggestedTickers
-              .filter((t) => !compTickers.includes(t))
-              .map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => addComp(t)}
-                  className="mono rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                >
-                  + {t}
-                </button>
-              ))}
-          </div>
-        )}
-
         {compTickers.length > 0 && (
-          <div className="mb-4 flex flex-wrap gap-2">
-            {compTickers.map((t) => (
-              <span
-                key={t}
-                className="mono flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--ink)]"
-              >
-                {t}
-                <button
-                  type="button"
-                  onClick={() => removeComp(t)}
-                  className="text-[var(--muted)] hover:text-[var(--down)]"
-                  aria-label={`Remove ${t}`}
+          <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {compTickers.map((t) => {
+              const live = compInfo.get(t);
+              const suggested = suggestionInfo.get(t);
+              const name = live?.companyName ?? suggested?.companyName ?? t;
+              const cap = live?.marketCap ?? suggested?.marketCap ?? null;
+              return (
+                <div
+                  key={t}
+                  className="flex flex-col justify-center rounded-md px-2.5 py-1.5"
+                  style={{ border: `1px solid ${SLATE.cardBorder}`, height: 56 }}
                 >
-                  ×
-                </button>
-              </span>
-            ))}
+                  <div className="flex items-center justify-between">
+                    <span className="mono text-sm font-bold" style={{ color: SLATE.titleText }}>
+                      {t}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeComp(t)}
+                      className="leading-none text-[var(--muted)] hover:text-[var(--down)]"
+                      aria-label={`Remove ${t}`}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <p className="truncate text-[11px]" style={{ color: SLATE.headerDate }}>
+                    {name} · {fmtMarketCap(cap)}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         )}
+      </div>
 
-        <div className="flex flex-wrap gap-2">
+      {error && <p className="mb-5 text-sm text-[var(--down)]">{error}</p>}
+      {failedComps.length > 0 && (
+        <p className="mb-5 text-sm text-[var(--down)]">Couldn&apos;t resolve: {failedComps.join(", ")}</p>
+      )}
+
+      {/* Table parameter bar */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
           {METRICS.map((m) => {
             const active = selectedMetrics.has(m.key);
             return (
@@ -193,11 +357,11 @@ export function CompsTab({
                 key={m.key}
                 type="button"
                 onClick={() => toggleMetric(m.key)}
-                className="rounded-full px-3 py-1.5 text-sm font-semibold"
+                className="rounded-full px-3 py-1 text-xs font-semibold"
                 style={{
-                  background: active ? "var(--accent)" : "var(--panel)",
-                  color: active ? "#ffffff" : "var(--muted)",
-                  border: active ? "none" : "1px solid var(--border-strong)",
+                  background: active ? "var(--accent)" : "#ffffff",
+                  color: active ? "#ffffff" : SLATE.bodyText,
+                  border: `1px solid ${active ? "var(--accent)" : SLATE.cardBorder}`,
                 }}
               >
                 {m.label}
@@ -205,67 +369,221 @@ export function CompsTab({
             );
           })}
         </div>
+        <div className="flex overflow-hidden rounded-full" style={{ border: `1px solid ${SLATE.cardBorder}` }}>
+          {STAT_OPTIONS.map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => setStatMode(opt.key)}
+              className="whitespace-nowrap px-3 py-1 text-xs font-semibold"
+              style={{
+                background: statMode === opt.key ? "var(--accent)" : "#ffffff",
+                color: statMode === opt.key ? "#ffffff" : SLATE.bodyText,
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {error && <p className="mb-6 text-sm text-[var(--down)]">{error}</p>}
-      {failedComps.length > 0 && (
-        <p className="mb-6 text-sm text-[var(--down)]">
-          Couldn&apos;t resolve: {failedComps.join(", ")}
-        </p>
-      )}
-
-      {target && comps.length > 0 && (
-        <div className="overflow-x-auto border border-[var(--border)]">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead>
-              <tr className="bg-[var(--panel-hover)]">
-                <th className="px-4 py-2 text-left font-semibold text-[var(--muted)]">Metric</th>
-                <th className="mono px-3 py-2 text-right font-semibold text-[var(--muted)]">Low</th>
-                <th className="mono px-3 py-2 text-right font-semibold text-[var(--muted)]">Median</th>
-                <th className="mono px-3 py-2 text-right font-semibold text-[var(--muted)]">Average</th>
-                <th className="mono px-3 py-2 text-right font-semibold text-[var(--muted)]">High</th>
-                <th className="px-3 py-2 text-right font-semibold text-[var(--muted)]">Your Multiple</th>
-                <th className="px-3 py-2 text-right font-semibold text-[var(--muted)]">Implied Price</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.key} className="border-t border-[var(--border)]">
-                  <td className="px-4 py-2 font-semibold text-[var(--ink)]">{r.label}</td>
-                  <td className="mono px-3 py-2 text-right text-[var(--ink)]">{fmtMultiple(r.stats.min)}</td>
-                  <td className="mono px-3 py-2 text-right text-[var(--ink)]">{fmtMultiple(r.stats.median)}</td>
-                  <td className="mono px-3 py-2 text-right text-[var(--ink)]">{fmtMultiple(r.stats.avg)}</td>
-                  <td className="mono px-3 py-2 text-right text-[var(--ink)]">{fmtMultiple(r.stats.max)}</td>
-                  <td className="px-3 py-2 text-right">
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={r.yourMultiple ?? ""}
-                      onChange={(e) =>
-                        setYourMultiples({
-                          ...yourMultiples,
-                          [r.key]: e.target.value === "" ? null : Number(e.target.value),
-                        })
-                      }
-                      placeholder="—"
-                      className="mono w-20 rounded border border-[var(--border)] bg-[var(--panel)] px-2 py-1 text-right text-[var(--ink)] placeholder:text-[var(--muted)]"
-                    />
-                  </td>
-                  <td className="mono px-3 py-2 text-right font-semibold text-[var(--ink)]">
-                    {r.impliedPrice == null ? "—" : `$${r.impliedPrice.toFixed(2)}`}
-                  </td>
+      {/* Comps table — purely a passive view of the Peer Group above */}
+      <div className="overflow-hidden rounded-md bg-white" style={{ border: `1px solid ${SLATE.cardBorder}` }}>
+        {compTickers.length === 0 && smartSuggestions === null ? (
+          <div className="flex flex-col gap-2 p-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="skeleton h-6 w-full" />
+            ))}
+          </div>
+        ) : compTickers.length === 0 ? (
+          <p className="px-4 py-8 text-center text-sm" style={{ color: SLATE.headerDate }}>
+            No peers selected. Search above or click Reset to load default peers.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-sm" style={{ color: SLATE.bodyText }}>
+              <thead>
+                <tr>
+                  <th className="px-4 py-2 text-left text-[11px] font-semibold" style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}` }}>
+                    Company
+                  </th>
+                  <th className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold" style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}`, ...TABULAR }}>
+                    Market Cap
+                  </th>
+                  {activeMetrics.map((m) => (
+                    <th
+                      key={m.key}
+                      className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold"
+                      style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}`, ...TABULAR }}
+                    >
+                      {m.label}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {loading && !target && (
+                  <tr>
+                    <td colSpan={2 + activeMetrics.length} className="px-4 py-3">
+                      <div className="skeleton h-5 w-full" />
+                    </td>
+                  </tr>
+                )}
+                {target && (
+                  <tr style={{ background: SLATE.openBg }}>
+                    <td className="px-4 py-2 font-semibold" style={{ color: SLATE.titleText, borderBottom: `1px solid ${SLATE.rowDivider}` }}>
+                      <span className="mono">{target.ticker}</span> {target.companyName}
+                    </td>
+                    <td className="px-3 py-2 text-right font-semibold" style={{ color: SLATE.titleText, borderBottom: `1px solid ${SLATE.rowDivider}`, ...TABULAR }}>
+                      {fmtMarketCap(target.marketCap)}
+                    </td>
+                    {activeMetrics.map((m) => (
+                      <td key={m.key} className="px-3 py-2 text-right font-semibold" style={{ color: SLATE.titleText, borderBottom: `1px solid ${SLATE.rowDivider}`, ...TABULAR }}>
+                        {fmtMultiple(target[m.key] as number | null)}
+                      </td>
+                    ))}
+                  </tr>
+                )}
+                {comps.map((c) => (
+                  <tr key={c.ticker} className="hover:bg-[#f8fafc]">
+                    <td className="px-4 py-2" style={{ borderBottom: `1px solid ${SLATE.rowDivider}` }}>
+                      <span className="mono font-semibold" style={{ color: SLATE.titleText }}>
+                        {c.ticker}
+                      </span>{" "}
+                      {c.companyName}
+                    </td>
+                    <td className="px-3 py-2 text-right" style={{ borderBottom: `1px solid ${SLATE.rowDivider}`, ...TABULAR }}>
+                      {fmtMarketCap(c.marketCap)}
+                    </td>
+                    {activeMetrics.map((m) => (
+                      <td key={m.key} className="px-3 py-2 text-right" style={{ borderBottom: `1px solid ${SLATE.rowDivider}`, ...TABULAR }}>
+                        {fmtMultiple(c[m.key] as number | null)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                {comps.length > 0 && (
+                  <tr style={{ background: SLATE.summaryBg }}>
+                    <td
+                      className="px-4 py-2 font-semibold"
+                      style={{ color: SLATE.titleText, borderTop: `1px solid ${SLATE.summaryBorderTop}` }}
+                    >
+                      Peer {STAT_OPTIONS.find((o) => o.key === statMode)?.label}
+                    </td>
+                    <td style={{ borderTop: `1px solid ${SLATE.summaryBorderTop}` }} />
+                    {activeMetrics.map((m) => (
+                      <td
+                        key={m.key}
+                        className="px-3 py-2 text-right font-semibold"
+                        style={{ color: SLATE.titleText, borderTop: `1px solid ${SLATE.summaryBorderTop}`, ...TABULAR }}
+                      >
+                        {fmtMultiple(stats(comps.map((c) => c[m.key] as number | null))[statMode])}
+                      </td>
+                    ))}
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
-      {target && comps.length > 0 && target.price != null && (
-        <p className="mt-4 text-sm text-[var(--muted)]">
-          {targetTicker} current price:{" "}
-          <span className="mono font-semibold text-[var(--ink)]">${target.price.toFixed(2)}</span>
-        </p>
+      {/* Implied Valuation — per-metric peer spread (Min/25th/Median/Mean/
+          75th/Max) feeding an editable "Your Multiple" and the resulting
+          implied share price for the target company. */}
+      {target && comps.length > 0 && (
+        <div className="mt-6">
+          <div className="mb-3">
+            <span style={{ color: SLATE.titleText, fontSize: 13, fontWeight: 600 }}>Implied Valuation</span>
+          </div>
+
+          <div className="overflow-hidden rounded-md bg-white" style={{ border: `1px solid ${SLATE.cardBorder}` }}>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-sm" style={{ color: SLATE.bodyText }}>
+                <thead>
+                  <tr>
+                    <th className="px-4 py-2 text-left text-[11px] font-semibold" style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}` }}>
+                      Metric (LTM)
+                    </th>
+                    {STAT_OPTIONS.map((opt) => (
+                      <th
+                        key={opt.key}
+                        className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold"
+                        style={{
+                          color: opt.key === statMode ? SLATE.titleText : SLATE.headerDate,
+                          borderBottom: `1px solid ${SLATE.headerDivider}`,
+                          ...TABULAR,
+                        }}
+                      >
+                        {opt.label}
+                      </th>
+                    ))}
+                    <th className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold" style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}` }}>
+                      Your Multiple
+                    </th>
+                    <th className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold" style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}` }}>
+                      Implied Price
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {impliedRows.map((r) => (
+                    <tr key={r.key} className="hover:bg-[#f8fafc]">
+                      <td className="px-4 py-2 font-semibold" style={{ color: SLATE.titleText, borderBottom: `1px solid ${SLATE.rowDivider}` }}>
+                        {r.label}
+                      </td>
+                      {STAT_OPTIONS.map((opt) => (
+                        <td
+                          key={opt.key}
+                          className="px-3 py-2 text-right"
+                          style={{
+                            borderBottom: `1px solid ${SLATE.rowDivider}`,
+                            fontWeight: statMode === opt.key ? 600 : 400,
+                            color: statMode === opt.key ? SLATE.titleText : SLATE.bodyText,
+                            ...TABULAR,
+                          }}
+                        >
+                          {fmtMultiple(r.stats[opt.key])}
+                        </td>
+                      ))}
+                      <td className="px-3 py-2 text-right" style={{ borderBottom: `1px solid ${SLATE.rowDivider}` }}>
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={r.yourMultiple ?? ""}
+                          onChange={(e) =>
+                            setYourMultiples({
+                              ...yourMultiples,
+                              [r.key]: e.target.value === "" ? null : Number(e.target.value),
+                            })
+                          }
+                          placeholder="—"
+                          className="w-20 rounded border px-2 py-1 text-right"
+                          style={{ borderColor: SLATE.cardBorder, color: SLATE.titleText, ...TABULAR }}
+                        />
+                      </td>
+                      <td
+                        className="px-3 py-2 text-right font-semibold"
+                        style={{ color: SLATE.titleText, borderBottom: `1px solid ${SLATE.rowDivider}`, ...TABULAR }}
+                      >
+                        {r.impliedPrice == null ? "—" : `$${r.impliedPrice.toFixed(2)}`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {target.price != null && (
+            <p className="mt-3 text-sm" style={{ color: SLATE.headerDate }}>
+              {targetTicker} current price:{" "}
+              <span className="mono font-semibold" style={{ color: SLATE.titleText }}>
+                ${target.price.toFixed(2)}
+              </span>
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

@@ -436,21 +436,35 @@ async function reverseTickerMap(): Promise<Map<string, string>> {
  * listing includes many defunct/delisted filers with no live ticker;
  * those are silently dropped by the CIK->ticker cross-reference rather
  * than shown as broken suggestions.
+ *
+ * SEC returns this list **alphabetically by company name**, one page of
+ * `count` at a time — not by size or relevance. A SIC code with more than
+ * one page of filers (most real ones do) means page 1 alone skews toward
+ * whatever happens to sort early ("2DOTRADE INC", "800 Degrees Go, ..."),
+ * systematically missing well-known names that sort later (e.g. "YUM
+ * BRANDS" or "STARBUCKS" under SIC 5812 only show up a few pages in).
+ * Fetching several pages in parallel (via `start=`) fixes that bias
+ * cheaply — it's a few more lightweight atom-feed requests, not one per
+ * candidate company.
  */
 export async function fetchSameIndustryTickers(
   sic: string,
   excludeTicker: string,
   limit = 8
 ): Promise<string[]> {
+  const PAGE_SIZE = 100;
+  const pageCount = Math.min(6, Math.ceil(limit / PAGE_SIZE) + 2);
+
   try {
-    const url = `${BROWSE_EDGAR_URL}?action=getcompany&SIC=${encodeURIComponent(sic)}&type=10-K&dateb=&owner=include&count=100&output=atom`;
-    const res = await fetch(url, {
-      headers: { "User-Agent": userAgent() },
-      cache: "no-store",
-    });
-    if (!res.ok) return [];
-    const xml = await res.text();
-    const ciks = [...xml.matchAll(/<cik>(\d+)<\/cik>/g)].map((m) => m[1].padStart(10, "0"));
+    const pages = await Promise.all(
+      Array.from({ length: pageCount }, (_, p) => {
+        const url = `${BROWSE_EDGAR_URL}?action=getcompany&SIC=${encodeURIComponent(sic)}&type=10-K&dateb=&owner=include&count=${PAGE_SIZE}&start=${p * PAGE_SIZE}&output=atom`;
+        return fetch(url, { headers: { "User-Agent": userAgent() }, cache: "no-store" })
+          .then((res) => (res.ok ? res.text() : ""))
+          .catch(() => "");
+      })
+    );
+    const ciks = pages.flatMap((xml) => [...xml.matchAll(/<cik>(\d+)<\/cik>/g)].map((m) => m[1].padStart(10, "0")));
 
     const reverse = await reverseTickerMap();
     const exclude = excludeTicker.toUpperCase();

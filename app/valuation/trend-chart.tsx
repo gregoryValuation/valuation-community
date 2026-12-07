@@ -35,11 +35,16 @@ export function SingleLineChart({
   color = CHART_BLUE,
   height = 160,
   autoSize = false,
+  minimal = false,
 }: {
   data: LinePoint[];
   color?: string;
   height?: number;
   autoSize?: boolean;
+  /** True sparkline mode — no grid, no axes, no crosshair, just the line.
+   * Used for compact metric rows (e.g. the homepage macro panel) where a
+   * full chart's chrome would be visual noise. */
+  minimal?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -49,13 +54,26 @@ export function SingleLineChart({
     const chart = createChart(containerRef.current, {
       ...(autoSize ? { autoSize: true } : { height, autoSize: false }),
       layout: { background: { type: ColorType.Solid, color: CHART_BG }, textColor: CHART_TEXT, attributionLogo: false },
-      grid: { vertLines: { color: CHART_GRID }, horzLines: { color: CHART_GRID } },
-      rightPriceScale: { borderColor: CHART_BORDER },
-      timeScale: { borderColor: CHART_BORDER },
+      localization: { locale: "en-US" },
+      grid: minimal
+        ? { vertLines: { visible: false }, horzLines: { visible: false } }
+        : { vertLines: { color: CHART_GRID }, horzLines: { color: CHART_GRID } },
+      rightPriceScale: { borderColor: CHART_BORDER, visible: !minimal },
+      timeScale: { borderColor: CHART_BORDER, visible: !minimal },
+      ...(minimal
+        ? {
+            crosshair: {
+              vertLine: { visible: false, labelVisible: false },
+              horzLine: { visible: false, labelVisible: false },
+            },
+            handleScroll: false,
+            handleScale: false,
+          }
+        : {}),
     });
     chartRef.current = chart;
 
-    const series = chart.addSeries(LineSeries, { color, lineWidth: 2 });
+    const series = chart.addSeries(LineSeries, { color, lineWidth: minimal ? 1 : 2 });
     series.setData(
       data.filter((d): d is { time: string; value: number } => d.value != null)
     );
@@ -80,7 +98,7 @@ export function SingleLineChart({
       chartRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(data), color, height, autoSize]);
+  }, [JSON.stringify(data), color, height, autoSize, minimal]);
 
   return <div ref={containerRef} className={autoSize ? "h-full w-full" : "w-full"} />;
 }
@@ -114,6 +132,7 @@ export function RevenueGrowthChart({
       height,
       autoSize: false,
       layout: { background: { type: ColorType.Solid, color: CHART_BG }, textColor: CHART_TEXT, attributionLogo: false },
+      localization: { locale: "en-US" },
       grid: { vertLines: { color: CHART_GRID }, horzLines: { color: CHART_GRID } },
       rightPriceScale: { borderColor: CHART_BORDER },
       timeScale: { borderColor: CHART_BORDER },
