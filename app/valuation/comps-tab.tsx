@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CompSnapshot } from "./types";
 import { SLATE } from "./slate-theme";
+import { ImpliedPriceRangeChart } from "./implied-price-range-chart";
 
 type MetricKey = "pe" | "evToEbitda" | "pFcf" | "evToEbit" | "evToSales" | "pb" | "ps";
 
@@ -229,6 +230,17 @@ export function CompsTab({
     }
     return { ...m, stats: s, yourMultiple, impliedPrice };
   });
+
+  const sortedImplied = impliedRows
+    .map((r) => r.impliedPrice)
+    .filter((p): p is number => p != null)
+    .sort((a, b) => a - b);
+  const impliedLow = sortedImplied.length > 0 ? sortedImplied[0] : null;
+  const impliedHigh = sortedImplied.length > 0 ? sortedImplied[sortedImplied.length - 1] : null;
+  const impliedMedian = sortedImplied.length > 0 ? percentile(sortedImplied, 50) : null;
+  const rangeBasisLabel = `${activeMetrics.length} metric${activeMetrics.length === 1 ? "" : "s"} · ${
+    STAT_OPTIONS.find((o) => o.key === statMode)?.label
+  }`;
 
   return (
     <div>
@@ -575,14 +587,13 @@ export function CompsTab({
             </div>
           </div>
 
-          {target.price != null && (
-            <p className="mt-3 text-sm" style={{ color: SLATE.headerDate }}>
-              {targetTicker} current price:{" "}
-              <span className="mono font-semibold" style={{ color: SLATE.titleText }}>
-                ${target.price.toFixed(2)}
-              </span>
-            </p>
-          )}
+          <ImpliedPriceRangeChart
+            currentPrice={target.price}
+            low={impliedLow}
+            median={impliedMedian}
+            high={impliedHigh}
+            basisLabel={rangeBasisLabel}
+          />
         </div>
       )}
     </div>

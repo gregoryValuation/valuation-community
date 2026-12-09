@@ -3,6 +3,7 @@ import { fetchCompanyFinancials } from "@/lib/sec-edgar";
 import { getRegularMarketPrice } from "@/lib/yahoo";
 import { computeCompSnapshot, type CompSnapshot } from "@/lib/valuation-multiples";
 import { MEGA_CAP_POOL } from "@/lib/mega-cap-pool";
+import { mapWithConcurrency } from "@/lib/concurrency";
 
 const BUCKET_LABELS: Record<string, string> = {
   technology: "Technology",
@@ -33,23 +34,6 @@ async function snapshotFor(ticker: string): Promise<CompSnapshot | null> {
   }
 }
 
-/** Every bucket's full real company list (not a 5-name sample) feeds the
- * sector medians below — but ~145 tickers across 10 buckets fired as one
- * giant Promise.all risks tripping SEC EDGAR's fair-use rate limit. This
- * runs a bounded number of lookups at a time instead. */
-async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await fn(items[i]);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}
-
 // Cached for 6 hours — this computes real financials for every company in
 // every sector bucket (~145 tickers), which is too heavy to redo per
 // visitor; sector medians don't need to be more current than that anyway.
@@ -68,7 +52,7 @@ async function computeSectorMultiples() {
   const rows = await Promise.all(
     buckets.map(async (bucket) => {
       const tickers = MEGA_CAP_POOL.filter((e) => e.bucket === bucket).map((e) => e.ticker);
-      const snapshots = await mapWithConcurrency(tickers, 12, snapshotFor);
+      const snapshots = await mapWithConcurrency(tickers, 6, snapshotFor);
       const valid = snapshots.filter((s): s is CompSnapshot => s != null);
       return {
         bucket,

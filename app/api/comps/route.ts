@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { fetchCompanyFinancials } from "@/lib/sec-edgar";
 import { getRegularMarketPrice } from "@/lib/yahoo";
 import { computeCompSnapshot, type CompSnapshot } from "@/lib/valuation-multiples";
+import { mapWithConcurrency } from "@/lib/concurrency";
 
 type RequestBody = { targetTicker: string; compTickers: string[] };
 
@@ -53,8 +54,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Add at least one comparable company." }, { status: 400 });
   }
 
-  const [targetResult, ...compResults] = await Promise.all(
-    [targetTicker, ...compTickers].map(snapshotFor)
+  const [targetResult, ...compResults] = await mapWithConcurrency(
+    [targetTicker, ...compTickers],
+    6,
+    snapshotFor
   );
 
   if ("error" in targetResult) {

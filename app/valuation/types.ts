@@ -36,6 +36,14 @@ export type FiscalSeries = {
   preferredStock: (number | null)[];
 };
 
+export type FullStatementRow = {
+  tag: string;
+  label: string;
+  kind: "instant" | "duration";
+  bucket: "income" | "balance" | "cashflow";
+  values: (number | null)[];
+};
+
 export type HistoricalRatios = {
   fiscalYears: string[];
   revenueYoyPct: (number | null)[];
@@ -94,6 +102,7 @@ export type ValuationPayload = {
   sameIndustryTickers: string[];
   warnings: string[];
   series: FiscalSeries;
+  allFacts: FullStatementRow[];
   ratios: HistoricalRatios;
   costWaterfall: WaterfallStep[] | null;
   historicalMultiples: HistoricalMultiples;

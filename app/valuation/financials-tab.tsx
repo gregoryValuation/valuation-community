@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { FiscalSeries } from "./types";
+import type { FiscalSeries, FullStatementRow } from "./types";
 import { downloadCsv, downloadXlsx, type ExportSheet } from "./export-table";
 import { SLATE } from "./slate-theme";
 
@@ -120,7 +120,15 @@ const RANGE_OPTIONS: { label: string; years: number | "all" }[] = [
   { label: "All", years: "all" },
 ];
 
-export function FinancialsTab({ ticker, series }: { ticker: string; series: FiscalSeries }) {
+export function FinancialsTab({
+  ticker,
+  series,
+  allFacts,
+}: {
+  ticker: string;
+  series: FiscalSeries;
+  allFacts: FullStatementRow[];
+}) {
   const [statement, setStatement] = useState<StatementKey>("income");
   const [range, setRange] = useState<number | "all">(5);
 
@@ -131,8 +139,18 @@ export function FinancialsTab({ ticker, series }: { ticker: string; series: Fisc
   const windowed = (values: (number | null)[]) =>
     range === "all" ? values : last(values, Math.min(range, series.fiscalYears.length));
 
+  // Every other us-gaap tag this filer has reported with annual data,
+  // beyond the ~30 standardized lines above — the literal, unedited SEC
+  // XBRL facts, not just a curated subset. SEC's companyfacts API has no
+  // presentation/statement grouping, so which bucket a tag lands in is a
+  // naming heuristic (see bucketFor in lib/sec-edgar.ts); the number
+  // itself is always exactly as filed regardless of which bucket it's in.
+  const extraRows = (bucket: "income" | "balance" | "cashflow"): Row[] =>
+    allFacts.filter((f) => f.bucket === bucket).map((f) => ({ label: f.label, values: windowed(f.values) }));
+
   const incomeSections: Section[] = [
     {
+      title: "Standardized Summary",
       rows: [
         { label: "Revenue", values: windowed(series.revenue) },
         { label: "Cost of Goods Sold", values: windowed(series.cogs) },
@@ -150,6 +168,7 @@ export function FinancialsTab({ ticker, series }: { ticker: string; series: Fisc
 
   const balanceSections: Section[] = [
     {
+      title: "Standardized Summary",
       rows: [
         { label: "Total Assets", values: windowed(series.totalAssets), summary: true },
         { label: "Current Assets", values: windowed(series.currentAssets) },
@@ -196,6 +215,13 @@ export function FinancialsTab({ ticker, series }: { ticker: string; series: Fisc
     },
     { rows: [{ label: "Net Change in Cash", values: windowed(series.netChangeInCash), summary: true }] },
   ];
+
+  const extraIncome = extraRows("income");
+  const extraBalance = extraRows("balance");
+  const extraCashflow = extraRows("cashflow");
+  if (extraIncome.length > 0) incomeSections.push({ title: "Additional Reported Line Items (XBRL, as filed)", rows: extraIncome });
+  if (extraBalance.length > 0) balanceSections.push({ title: "Additional Reported Line Items (XBRL, as filed)", rows: extraBalance });
+  if (extraCashflow.length > 0) cashflowSections.push({ title: "Additional Reported Line Items (XBRL, as filed)", rows: extraCashflow });
 
   const STATEMENT_LABEL: Record<StatementKey, string> = {
     income: "Income Statement",
@@ -274,17 +300,11 @@ export function FinancialsTab({ ticker, series }: { ticker: string; series: Fisc
         ))}
       </div>
 
-      {statement === "income" && <Statement years={years} rows={incomeSections[0].rows} />}
-
-      {statement === "balance" && <Statement years={years} rows={balanceSections[0].rows} />}
-
-      {statement === "cashflow" && (
-        <div className="flex flex-col gap-5">
-          {cashflowSections.map((section, i) => (
-            <Statement key={i} title={section.title} years={years} rows={section.rows} />
-          ))}
-        </div>
-      )}
+      <div className="flex flex-col gap-5">
+        {STATEMENT_SECTIONS[statement].map((section, i) => (
+          <Statement key={i} title={section.title} years={years} rows={section.rows} />
+        ))}
+      </div>
     </div>
   );
 }

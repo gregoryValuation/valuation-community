@@ -110,8 +110,33 @@ function userAgent(): string {
   return `ValuationCommunity/1.0 (${contact})`;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** SEC's fair-use rate limit (undocumented exact threshold, roughly
+ * 10 req/s) returns a plain 429 with no Retry-After header — a short,
+ * usually-transient throttle, not a real outage. A few requests from
+ * this app alone stay well under it, but SEC sees traffic from every
+ * other tool hitting the same endpoint at the same time, so a 429 can
+ * still happen. Retrying after a short, increasing delay (not
+ * immediately) resolves almost all of these without surfacing a raw
+ * SEC URL/status code to the end user. */
+async function fetchWithRetry(url: string, init: RequestInit, maxAttempts = 4): Promise<Response> {
+  let lastRes: Response | null = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const res = await fetch(url, init);
+    if (res.status !== 429) return res;
+    lastRes = res;
+    if (attempt < maxAttempts - 1) {
+      await sleep(600 * 2 ** attempt + Math.random() * 300);
+    }
+  }
+  return lastRes!;
+}
+
 async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url, {
+  const res = await fetchWithRetry(url, {
     headers: { "User-Agent": userAgent(), "Accept-Encoding": "gzip, deflate" },
     // companyfacts/submissions only change on a new filing (quarterly at
     // most) — Next's persistent Data Cache (not just this instance's
@@ -119,6 +144,9 @@ async function getJson(url: string): Promise<unknown> {
     // payload from SEC on every cold serverless instance.
     next: { revalidate: 21600 },
   });
+  if (res.status === 429) {
+    throw new Error("SEC EDGAR is temporarily rate-limiting requests — please try again in a few seconds.");
+  }
   if (!res.ok) throw new Error(`SEC EDGAR request failed (${res.status}): ${url}`);
   return res.json();
 }
@@ -133,7 +161,7 @@ async function tickerLookupMap(): Promise<Map<string, { cik: string; title: stri
   // variable only survives within one warm serverless instance; without
   // this, every autocomplete keystroke could cold-fetch this multi-MB
   // file from SEC on a fresh instance, making the dropdown feel broken.
-  const res = await fetch(TICKER_MAP_URL, {
+  const res = await fetchWithRetry(TICKER_MAP_URL, {
     headers: { "User-Agent": userAgent(), "Accept-Encoding": "gzip, deflate" },
     next: { revalidate: 86400 },
   });
@@ -296,12 +324,98 @@ export type CompanyFinancials = {
   cik: string;
   matchedTicker: string;
   series: FiscalSeries;
+  allFacts: FullStatementRow[];
   warnings: string[];
 };
 
+export type FullStatementRow = {
+  tag: string;
+  label: string;
+  kind: "instant" | "duration";
+  bucket: "income" | "balance" | "cashflow";
+  values: (number | null)[];
+};
+
+/** "AccountsPayableCurrent" -> "Accounts Payable Current" — XBRL tags are
+ * PascalCase by convention; this is purely cosmetic, every value shown
+ * next to it is still the raw, unedited number from that exact tag. */
+function humanizeTag(tag: string): string {
+  return tag
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .trim();
+}
+
+// XBRL's companyfacts API has no presentation/statement grouping — that
+// only exists in each filer's own per-filing linkbase. This is a naming
+// heuristic, not a lookup against anything authoritative: common cash-flow
+// tag prefixes route to Cash Flow Statement, everything else duration-type
+// (has a start+end, not just a point-in-time) routes to Income Statement,
+// and point-in-time facts route to Balance Sheet. A tag landing in the
+// "wrong" bucket doesn't make its number wrong — it's still the literal
+// reported value.
+const CASH_FLOW_TAG_PREFIXES = [
+  "NetCashProvidedByUsedIn",
+  "PaymentsOf",
+  "PaymentsFor",
+  "PaymentsTo",
+  "ProceedsFrom",
+  "IncreaseDecreaseIn",
+  "DepreciationDepletionAndAmortization",
+  "DepreciationAmortizationAndAccretion",
+  "DepreciationAndAmortization",
+  "ShareBasedCompensation",
+  "CashCashEquivalentsRestrictedCash",
+  "CashAndCashEquivalentsPeriod",
+];
+
+function bucketFor(tag: string, isDuration: boolean): "income" | "balance" | "cashflow" {
+  if (!isDuration) return "balance";
+  return CASH_FLOW_TAG_PREFIXES.some((p) => tag.startsWith(p)) ? "cashflow" : "income";
+}
+
+/** Every USD-denominated us-gaap concept this filer has ever tagged with
+ * annual (10-K) data — not just the ~30 curated line items in
+ * `CONCEPT_TAGS`. `excludeTags` drops anything already shown under a
+ * curated label above, so the same number never appears twice under two
+ * different names. Share-count/per-share facts are out of scope here
+ * (mixing them into a $-denominated table would be actively confusing,
+ * not "more complete") — those stay covered by the curated share fields. */
+function extractAllAnnualFacts(
+  gaap: Record<string, { units?: Record<string, XbrlFact[]> }>,
+  fiscalYears: string[],
+  excludeTags: Set<string>
+): FullStatementRow[] {
+  const fySet = new Set(fiscalYears);
+  const rows: FullStatementRow[] = [];
+  for (const [tag, entry] of Object.entries(gaap)) {
+    if (excludeTags.has(tag)) continue;
+    const facts = entry.units?.USD;
+    if (!facts || facts.length === 0) continue;
+
+    const annual = pickAnnualPoints(facts);
+    if (annual.size === 0) continue;
+
+    const values = fiscalYears.map((fy) => annual.get(fy) ?? null);
+    if (values.every((v) => v == null)) continue;
+
+    const isDuration = facts.some((f) => f.start != null && f.end != null && fySet.has(f.end));
+    rows.push({ tag, label: humanizeTag(tag), kind: isDuration ? "duration" : "instant", bucket: bucketFor(tag, isDuration), values });
+  }
+  // No presentation-linkbase order to sort by, so: most complete history
+  // first, so well-populated line items surface above one-off/sparse tags.
+  rows.sort((a, b) => b.values.filter((v) => v != null).length - a.values.filter((v) => v != null).length);
+  return rows;
+}
+
 export async function fetchCompanyFinancials(
   identifier: string,
-  years = 10
+  years = 10,
+  // Scanning every us-gaap tag for a full statement dump is only needed
+  // by the main per-company page — the comps/sector-multiples/benchmark
+  // routes fan out to dozens of tickers just for a couple of curated
+  // multiples and never read `allFacts`, so they skip this entirely.
+  includeAllFacts = false
 ): Promise<CompanyFinancials> {
   const resolved = await resolveCik(identifier.trim());
   if (!resolved) throw new Error(`SEC EDGAR has no CIK mapping for ticker "${identifier}".`);
@@ -337,6 +451,10 @@ export async function fetchCompanyFinancials(
         "likely a recent listing or short XBRL tagging history."
     );
   }
+
+  const allFacts: FullStatementRow[] = includeAllFacts
+    ? extractAllAnnualFacts(gaap, fiscalYears, new Set([...Object.values(CONCEPT_TAGS).flat(), ...SHARE_TAGS]))
+    : [];
 
   const get = (map: Map<string, number>, fy: string) => map.get(fy) ?? null;
   const series: FiscalSeries = {
@@ -394,7 +512,7 @@ export async function fetchCompanyFinancials(
     preferredStock: fiscalYears.map((fy) => get(concept.preferredStock, fy)),
   };
 
-  return { companyName: companyName || matchedTicker, cik, matchedTicker, series, warnings };
+  return { companyName: companyName || matchedTicker, cik, matchedTicker, series, allFacts, warnings };
 }
 
 // ---------------------------------------------------------------------------
@@ -463,7 +581,7 @@ export async function fetchSameIndustryTickers(
     const pages = await Promise.all(
       Array.from({ length: pageCount }, (_, p) => {
         const url = `${BROWSE_EDGAR_URL}?action=getcompany&SIC=${encodeURIComponent(sic)}&type=10-K&dateb=&owner=include&count=${PAGE_SIZE}&start=${p * PAGE_SIZE}&output=atom`;
-        return fetch(url, { headers: { "User-Agent": userAgent() }, next: { revalidate: 86400 } })
+        return fetchWithRetry(url, { headers: { "User-Agent": userAgent() }, next: { revalidate: 86400 } })
           .then((res) => (res.ok ? res.text() : ""))
           .catch(() => "");
       })

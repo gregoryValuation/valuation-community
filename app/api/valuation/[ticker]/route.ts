@@ -50,7 +50,7 @@ export async function GET(
 
   let financials;
   try {
-    financials = await fetchCompanyFinancials(ticker, 10);
+    financials = await fetchCompanyFinancials(ticker, 10, true);
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "SEC EDGAR lookup failed." },
@@ -58,7 +58,7 @@ export async function GET(
     );
   }
 
-  const { series, companyName, matchedTicker, cik, warnings } = financials;
+  const { series, allFacts, companyName, matchedTicker, cik, warnings } = financials;
   if (series.fiscalYears.length === 0) {
     return NextResponse.json({ error: "No usable financial history found." }, { status: 400 });
   }
@@ -124,6 +124,7 @@ export async function GET(
     sameIndustryTickers,
     warnings,
     series,
+    allFacts,
     ratios,
     costWaterfall,
     historicalMultiples,

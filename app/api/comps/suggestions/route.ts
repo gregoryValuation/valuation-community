@@ -3,6 +3,7 @@ import { resolveCik, fetchCompanyProfile, fetchSameIndustryTickers, fetchCompany
 import { getRegularMarketPrice } from "@/lib/yahoo";
 import { getNasdaqProfile } from "@/lib/nasdaq";
 import { megaCapCandidatesForSector } from "@/lib/mega-cap-pool";
+import { mapWithConcurrency } from "@/lib/concurrency";
 
 // Candidate pool size kept modest — each candidate costs a parallel SEC
 // EDGAR + NASDAQ + Yahoo round trip, and this is a lazy-loaded suggestion
@@ -85,7 +86,7 @@ export async function GET(request: Request) {
     return ratio >= 0.2 && ratio <= 5;
   };
 
-  const results = await Promise.all(pool.map((t) => enrichCandidate(t, targetIndustry)));
+  const results = await mapWithConcurrency(pool, 6, (t) => enrichCandidate(t, targetIndustry));
   let filtered = results.filter((r): r is Candidate => r != null && inRange(r));
 
   // SIC-only matching can't find a mega-cap's real cross-industry peers
@@ -100,7 +101,7 @@ export async function GET(request: Request) {
     const fallbackTickers = megaCapCandidatesForSector(targetSector, resolved.matchedTicker).filter(
       (t) => !already.has(t) && !pool.includes(t)
     );
-    const fallbackResults = await Promise.all(fallbackTickers.map((t) => enrichCandidate(t, targetIndustry)));
+    const fallbackResults = await mapWithConcurrency(fallbackTickers, 6, (t) => enrichCandidate(t, targetIndustry));
     const fallbackFiltered = fallbackResults.filter((r): r is Candidate => r != null && inRange(r));
     filtered = [...filtered, ...fallbackFiltered];
   }
