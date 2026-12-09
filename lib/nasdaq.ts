@@ -17,7 +17,7 @@ export async function getNasdaqProfile(ticker: string): Promise<NasdaqProfile> {
   try {
     const res = await fetch(
       `https://api.nasdaq.com/api/company/${encodeURIComponent(ticker)}/company-profile`,
-      { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, cache: "no-store" }
+      { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, next: { revalidate: 86400 } }
     );
     if (!res.ok) return empty;
     const data = await res.json();

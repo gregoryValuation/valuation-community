@@ -8,7 +8,7 @@ export async function lookupSymbol(ticker: string): Promise<string | null> {
   try {
     const res = await fetch(`${BASE}/${encodeURIComponent(ticker)}`, {
       headers: { "User-Agent": "Mozilla/5.0" },
-      cache: "no-store",
+      next: { revalidate: 3600 },
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -29,7 +29,8 @@ export async function getFirstTradeDate(symbol: string): Promise<string | null> 
   try {
     const res = await fetch(`${BASE}/${encodeURIComponent(symbol)}?range=1d&interval=1d`, {
       headers: { "User-Agent": "Mozilla/5.0" },
-      cache: "no-store",
+      // A listing date is a fixed historical fact once set — long TTL.
+      next: { revalidate: 604800 },
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -86,10 +87,13 @@ export async function getDailyAdjustedClose(
 ): Promise<PricePoint[] | null> {
   try {
     const period1 = Math.floor(new Date(startDate + "T00:00:00Z").getTime() / 1000);
-    const period2 = Math.floor(Date.now() / 1000);
+    // Rounded to the hour (not `Date.now()` as-is) so repeated calls within
+    // the same hour produce the identical URL Next's fetch cache keys on —
+    // an exact-timestamp `period2` would make every call a guaranteed miss.
+    const period2 = Math.floor(Date.now() / 3_600_000) * 3600;
     const res = await fetch(
       `${BASE}/${encodeURIComponent(symbol)}?period1=${period1}&period2=${period2}&interval=1d&events=div,splits`,
-      { headers: { "User-Agent": "Mozilla/5.0" }, cache: "no-store" }
+      { headers: { "User-Agent": "Mozilla/5.0" }, next: { revalidate: 3600 } }
     );
     if (!res.ok) return null;
     const data = await res.json();
@@ -195,7 +199,7 @@ export async function getRegularMarketPrice(symbol: string): Promise<number | nu
   try {
     const res = await fetch(`${BASE}/${encodeURIComponent(symbol)}`, {
       headers: { "User-Agent": "Mozilla/5.0" },
-      cache: "no-store",
+      next: { revalidate: 300 },
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -232,7 +236,7 @@ export async function getQuoteSummary(symbol: string): Promise<QuoteSummary> {
   try {
     const res = await fetch(
       `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=price,defaultKeyStatistics`,
-      { headers: { "User-Agent": "Mozilla/5.0" }, cache: "no-store" }
+      { headers: { "User-Agent": "Mozilla/5.0" }, next: { revalidate: 3600 } }
     );
     if (!res.ok) return empty;
     const data = await res.json();

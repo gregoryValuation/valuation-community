@@ -113,7 +113,11 @@ function userAgent(): string {
 async function getJson(url: string): Promise<unknown> {
   const res = await fetch(url, {
     headers: { "User-Agent": userAgent(), "Accept-Encoding": "gzip, deflate" },
-    cache: "no-store",
+    // companyfacts/submissions only change on a new filing (quarterly at
+    // most) — Next's persistent Data Cache (not just this instance's
+    // memory) means a popular ticker doesn't refetch this multi-MB
+    // payload from SEC on every cold serverless instance.
+    next: { revalidate: 21600 },
   });
   if (!res.ok) throw new Error(`SEC EDGAR request failed (${res.status}): ${url}`);
   return res.json();
@@ -459,7 +463,7 @@ export async function fetchSameIndustryTickers(
     const pages = await Promise.all(
       Array.from({ length: pageCount }, (_, p) => {
         const url = `${BROWSE_EDGAR_URL}?action=getcompany&SIC=${encodeURIComponent(sic)}&type=10-K&dateb=&owner=include&count=${PAGE_SIZE}&start=${p * PAGE_SIZE}&output=atom`;
-        return fetch(url, { headers: { "User-Agent": userAgent() }, cache: "no-store" })
+        return fetch(url, { headers: { "User-Agent": userAgent() }, next: { revalidate: 86400 } })
           .then((res) => (res.ok ? res.text() : ""))
           .catch(() => "");
       })
