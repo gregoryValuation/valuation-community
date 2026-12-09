@@ -207,22 +207,19 @@ function tooltipText(period: string, v: number | null, growthPct: number | null,
   return `${period}: ${amount}  |  YoY: ${yoy}`;
 }
 
-/** Every bar/point's horizontal anchor is expressed as a fraction (0–100)
- * of the FULL chart width, sized against `maxPeriods` (the company's true
- * "All" history length) rather than the currently-shown period count —
- * so switching 1Y/3Y/5Y/All never changes the bar's own width, only how
- * much of the (wider or narrower) column sits empty beside it. Anchored
- * to each column's right edge (minus a small inset) to land under the
- * right-aligned year number in the table header above, not the column's
- * geometric center. */
+/** Every bar/point's horizontal center sits at exactly `(i + 0.5) / N`
+ * of the chart width — the same center point the table's now-centered
+ * header year and value cells use for column `i`, so all three (header
+ * text, bar/line, YoY row below) land on one vertical line. Width is
+ * sized against `maxPeriods` (the company's true "All" history length)
+ * rather than the currently-shown period count, so switching
+ * 1Y/3Y/5Y/All never changes the bar's own width — only how much empty
+ * column space surrounds it. */
 function barGeometryPct(i: number, currentN: number, maxPeriods: number) {
   const refColPct = 100 / Math.max(maxPeriods, 1);
   const widthPct = 0.8 * refColPct;
-  const insetPct = 0.15 * refColPct;
-  const colRightPct = ((i + 1) / currentN) * 100;
-  const rightPct = colRightPct - insetPct;
-  const leftPct = rightPct - widthPct;
-  return { leftPct, widthPct, centerPct: rightPct - widthPct / 2 };
+  const centerPct = ((i + 0.5) / currentN) * 100;
+  return { leftPct: centerPct - widthPct / 2, widthPct, centerPct };
 }
 
 /** The bar+line combo chart for one expanded row — bars (primary scale,
@@ -413,7 +410,7 @@ function ExpandedTrend({
   const gridTemplate = `${LABEL_COL_PCT}% repeat(${periods.length}, 1fr) ${TREND_COL_PCT}%`;
 
   return (
-    <div className="px-2 py-3">
+    <div className="py-3">
       <div style={{ display: "grid", gridTemplateColumns: gridTemplate, alignItems: "center" }}>
         <div className="px-3">
           <div className="flex flex-col gap-1.5">
@@ -437,10 +434,10 @@ function ExpandedTrend({
         </div>
         <div />
       </div>
-      {/* The line's actual YoY% figures, as plain right-aligned text —
-          numbers set directly on the line itself were unreadable at this
-          scale, so they live in their own row instead, column-aligned
-          the same way the table's own value row is. */}
+      {/* The line's actual YoY% figures, as plain centered text — numbers
+          set directly on the line itself were unreadable at this scale,
+          so they live in their own row instead, centered under the same
+          column as the header year and the bar above it. */}
       <div style={{ display: "grid", gridTemplateColumns: gridTemplate, alignItems: "center" }}>
         <div className="px-3 text-[10px]" style={{ color: SLATE.headerDate }}>
           YoY &Delta;%
@@ -450,7 +447,7 @@ function ExpandedTrend({
           return (
             <div
               key={p}
-              className="mono px-1 text-right text-[10.5px] font-semibold"
+              className="mono px-1 text-center text-[10.5px] font-semibold"
               style={{ color: g == null ? SLATE.headerDate : g >= 0 ? "var(--up)" : "var(--down)", ...TABULAR }}
             >
               {g == null ? "—" : `${g >= 0 ? "+" : ""}${g.toFixed(1)}%`}
@@ -519,7 +516,7 @@ function PanelTable({
               {periods.map((p) => (
                 <th
                   key={p}
-                  className="px-1 py-2 text-right text-[10.5px] font-medium"
+                  className="px-1 py-2 text-center text-[10.5px] font-medium"
                   style={{ color: SLATE.headerDate, borderBottom: `1px solid ${SLATE.headerDivider}`, ...TABULAR }}
                 >
                   {p}
@@ -582,7 +579,7 @@ function PanelTable({
                     {r.values.map((v, j) => (
                       <td
                         key={j}
-                        className="px-1 py-1.5 text-right align-top"
+                        className="px-1 py-1.5 text-center align-top"
                         style={{
                           borderBottom: `1px solid ${SLATE.rowDivider}`,
                           fontWeight: isSummary ? 600 : 400,
