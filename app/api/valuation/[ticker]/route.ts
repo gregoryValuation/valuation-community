@@ -16,11 +16,37 @@ function twoYearsAgo(): string {
   return d.toISOString().slice(0, 10);
 }
 
+// Every call here is real SEC EDGAR / Yahoo / NASDAQ / Wikipedia data, so
+// it's not instant — but repeat lookups of the same ticker (a popular
+// stock looked up by several visitors, or one visitor re-opening it) don't
+// need to re-fetch and re-parse the same multi-MB SEC filing every time.
+// Capped size + a short TTL keeps this a cache, not an unbounded leak.
+const CACHE_TTL_MS = 10 * 60_000; // 10 minutes
+const CACHE_MAX_ENTRIES = 300;
+const cache = new Map<string, { at: number; body: unknown }>();
+
+function cacheGet(key: string): unknown | undefined {
+  const hit = cache.get(key);
+  if (!hit || Date.now() - hit.at >= CACHE_TTL_MS) return undefined;
+  return hit.body;
+}
+
+function cacheSet(key: string, body: unknown) {
+  if (cache.size >= CACHE_MAX_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey != null) cache.delete(oldestKey);
+  }
+  cache.set(key, { at: Date.now(), body });
+}
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ ticker: string }> }
 ) {
   const { ticker } = await params;
+  const cacheKey = ticker.trim().toUpperCase();
+  const cached = cacheGet(cacheKey);
+  if (cached) return NextResponse.json(cached);
 
   let financials;
   try {
@@ -37,15 +63,35 @@ export async function GET(
     return NextResponse.json({ error: "No usable financial history found." }, { status: 400 });
   }
 
-  const [pricesAtFiscalYearEnd, currentPrice, secProfile, nasdaqProfile, priceHistory, beta] =
-    await Promise.all([
-      getPriceSeriesForDates(matchedTicker, series.fiscalYears),
-      getRegularMarketPrice(matchedTicker),
-      fetchCompanyProfile(cik),
-      getNasdaqProfile(matchedTicker),
-      getDailyAdjustedClose(matchedTicker, twoYearsAgo()),
-      getBeta(matchedTicker),
-    ]);
+  // `fetchSameIndustryTickers` only depends on `secProfile.sic`, which is
+  // itself one of the branches below — chaining it off that one promise
+  // (instead of `await`-ing it afterward, in series) lets it start the
+  // moment the SIC code is known instead of waiting for every other
+  // branch (Yahoo price history, NASDAQ profile, ...) to settle first.
+  const secProfilePromise = fetchCompanyProfile(cik);
+  const sameIndustryPromise = secProfilePromise.then((p) =>
+    p.sic ? fetchSameIndustryTickers(p.sic, matchedTicker) : []
+  );
+
+  const [
+    pricesAtFiscalYearEnd,
+    currentPrice,
+    secProfile,
+    nasdaqProfile,
+    priceHistory,
+    beta,
+    wikipediaSummary,
+    sameIndustryTickers,
+  ] = await Promise.all([
+    getPriceSeriesForDates(matchedTicker, series.fiscalYears),
+    getRegularMarketPrice(matchedTicker),
+    secProfilePromise,
+    getNasdaqProfile(matchedTicker),
+    getDailyAdjustedClose(matchedTicker, twoYearsAgo()),
+    getBeta(matchedTicker),
+    getCompanySummary(companyName),
+    sameIndustryPromise,
+  ]);
 
   // NASDAQ gives a GICS-equivalent Sector/Industry pair — meaningfully
   // finer than SEC's SIC Division grouping — so it's the primary source
@@ -60,20 +106,16 @@ export async function GET(
   // Sachs Asset Management) rather than The Goldman Sachs Group itself.
   // NASDAQ's description is kept only as a fallback for tickers with no
   // Wikipedia page (recent IPOs, smaller companies).
-  const description = (await getCompanySummary(companyName)) ?? nasdaqProfile.description;
+  const description = wikipediaSummary ?? nasdaqProfile.description;
   const sector = nasdaqProfile.sector;
   const industry = nasdaqProfile.industry ?? secProfile.sicDescription;
-
-  const sameIndustryTickers = secProfile.sic
-    ? await fetchSameIndustryTickers(secProfile.sic, matchedTicker)
-    : [];
 
   const ratios = computeHistoricalRatios(series);
   const costWaterfall = computeCostWaterfall(series);
   const historicalMultiples = computeHistoricalMultiples(series, pricesAtFiscalYearEnd);
   const returnsAndLeverage = computeReturnsAndLeverage(series);
 
-  return NextResponse.json({
+  const body = {
     ticker: matchedTicker,
     companyName,
     description,
@@ -89,5 +131,7 @@ export async function GET(
     currentPrice,
     beta,
     priceHistory: priceHistory ?? [],
-  });
+  };
+  cacheSet(cacheKey, body);
+  return NextResponse.json(body);
 }

@@ -169,6 +169,15 @@ export function ValuationExplorer() {
   async function search(symbol?: string) {
     const target = (symbol ?? tickerInput).trim().toUpperCase();
     if (!target) return;
+    // Re-"searching" the company already on screen (e.g. an accidental
+    // double-submit, or a suggestions-dropdown click landing on the same
+    // ticker) would otherwise re-fetch and reset `tab` back to
+    // Financials — a jarring reset with no actual change to show for it.
+    if (data && target === data.ticker) {
+      setTickerInput(target);
+      setSuggestions([]);
+      return;
+    }
     setTickerInput(target);
     setSuggestions([]);
     setLoading(true);
@@ -232,7 +241,7 @@ export function ValuationExplorer() {
                     /
                   </span>
                   {dropdownVisible && (
-                    <div className="card-soft absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden bg-[var(--panel)] text-left shadow-[0_10px_25px_rgba(15,23,42,0.1)]">
+                    <div className="card-soft absolute left-0 right-0 top-full z-10 mt-1 max-h-72 overflow-y-auto bg-[var(--panel)] text-left shadow-[0_10px_25px_rgba(15,23,42,0.1)]">
                       {suggestions.map((s) => (
                         <button
                           key={s.ticker}
@@ -353,7 +362,7 @@ export function ValuationExplorer() {
               className="mono h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--panel)] pl-9 pr-3 text-sm uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--muted)]"
             />
             {dropdownVisible && (
-              <div className="card-soft absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden bg-[var(--panel)] text-left shadow-[0_10px_25px_rgba(15,23,42,0.1)]">
+              <div className="card-soft absolute left-0 right-0 top-full z-10 mt-1 max-h-72 overflow-y-auto bg-[var(--panel)] text-left shadow-[0_10px_25px_rgba(15,23,42,0.1)]">
                 {suggestions.map((s) => (
                   <button
                     key={s.ticker}

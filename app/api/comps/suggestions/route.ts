@@ -45,6 +45,15 @@ async function enrichCandidate(
   }
 }
 
+// Up to ~40 candidates x 3 real API calls each makes this the heaviest
+// per-tab fetch on the page — a short cache keyed on the full query
+// means re-opening Comps for the same company (the common case: a
+// visitor flips between tabs, or revisits) is instant instead of
+// re-running that whole candidate search.
+const CACHE_TTL_MS = 10 * 60_000;
+const CACHE_MAX_ENTRIES = 300;
+const cache = new Map<string, { at: number; body: unknown }>();
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const ticker = url.searchParams.get("ticker")?.trim();
@@ -55,6 +64,12 @@ export async function GET(request: Request) {
 
   if (!ticker) {
     return NextResponse.json({ error: "A ticker is required." }, { status: 400 });
+  }
+
+  const cacheKey = `${ticker.toUpperCase()}|${targetIndustry ?? ""}|${targetSector ?? ""}|${targetMarketCapRaw ?? ""}`;
+  const cached = cache.get(cacheKey);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return NextResponse.json(cached.body);
   }
 
   const resolved = await resolveCik(ticker);
@@ -100,11 +115,17 @@ export async function GET(request: Request) {
     return da - db;
   });
 
-  return NextResponse.json({
+  const body = {
     suggestions: filtered.slice(0, SUGGESTION_LIMIT).map((c) => ({
       ticker: c.ticker,
       companyName: c.companyName,
       marketCap: c.marketCap,
     })),
-  });
+  };
+  if (cache.size >= CACHE_MAX_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey != null) cache.delete(oldestKey);
+  }
+  cache.set(cacheKey, { at: Date.now(), body });
+  return NextResponse.json(body);
 }
