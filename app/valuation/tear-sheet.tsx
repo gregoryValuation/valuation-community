@@ -157,10 +157,12 @@ function StatLine({ label, value }: { label: string; value: string }) {
   );
 }
 
-// Annotation-only accent for the YoY line — kept distinct from the
-// value bars' navy/red (var(--accent) / var(--down)) so the two series
-// are never confused; not used for any categorical "series N" purpose.
-const LINE_COLOR = "#0284C7";
+// Bars are a light, recessive fill (the $ amount is already in the row
+// above); the line is the one dark, prominent mark in the combo chart,
+// since it's the only series that isn't already shown as text elsewhere.
+const BAR_POS_COLOR = "#60A5FA";
+const BAR_NEG_COLOR = "#F87171";
+const LINE_COLOR = "#1E3A8A";
 const COMBO_CHART_H = 110;
 
 /** Same zero-anchored geometry as the bars, but returning the pixel Y of
@@ -304,7 +306,7 @@ function ComboChart({
                     }
                     return { top: `${topPct}%`, height: `${heightPct}%` };
                   })(),
-                  background: v < 0 ? "var(--down)" : "var(--accent)",
+                  background: v < 0 ? BAR_NEG_COLOR : BAR_POS_COLOR,
                   borderRadius: 2,
                 }}
               />
@@ -352,35 +354,20 @@ function ComboChart({
         growth.map((g, i) => {
           if (g == null) return null;
           const y = valueToY(g, growthGeom, COMBO_CHART_H);
-          const labelAbove = y > 16;
           return (
-            <div key={i} style={{ position: "absolute", left: `${barGeometryPct(i, n, maxPeriods).centerPct}%`, top: y }}>
-              <div
-                style={{
-                  position: "absolute",
-                  width: 5,
-                  height: 5,
-                  borderRadius: "50%",
-                  background: LINE_COLOR,
-                  transform: "translate(-50%, -50%)",
-                }}
-              />
-              <span
-                className="mono"
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  top: labelAbove ? -16 : 6,
-                  transform: "translateX(-50%)",
-                  fontSize: 9,
-                  fontWeight: 600,
-                  whiteSpace: "nowrap",
-                  color: g >= 0 ? "var(--up)" : "var(--down)",
-                }}
-              >
-                {`${g >= 0 ? "+" : ""}${g.toFixed(1)}%`}
-              </span>
-            </div>
+            <div
+              key={i}
+              style={{
+                position: "absolute",
+                left: `${barGeometryPct(i, n, maxPeriods).centerPct}%`,
+                top: y,
+                width: 5,
+                height: 5,
+                borderRadius: "50%",
+                background: LINE_COLOR,
+                transform: "translate(-50%, -50%)",
+              }}
+            />
           );
         })}
     </div>
@@ -432,7 +419,7 @@ function ExpandedTrend({
           <div className="flex flex-col gap-1.5">
             <StatLine label={span > 0 ? `${span}Y CAGR` : "CAGR"} value={cagr == null ? "n/a" : `${(cagr * 100).toFixed(1)}%`} />
             <div className="flex items-center gap-1.5">
-              <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 2, background: "var(--accent)" }} />
+              <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 2, background: BAR_POS_COLOR }} />
               <span className="text-[9.5px]" style={{ color: SLATE.headerDate }}>
                 Value
               </span>
@@ -448,6 +435,28 @@ function ExpandedTrend({
         <div style={{ gridColumn: `2 / span ${periods.length}` }}>
           <ComboChart periods={periods} maxPeriods={maxPeriods} values={values} growth={growth} format={format} />
         </div>
+        <div />
+      </div>
+      {/* The line's actual YoY% figures, as plain right-aligned text —
+          numbers set directly on the line itself were unreadable at this
+          scale, so they live in their own row instead, column-aligned
+          the same way the table's own value row is. */}
+      <div style={{ display: "grid", gridTemplateColumns: gridTemplate, alignItems: "center" }}>
+        <div className="px-3 text-[10px]" style={{ color: SLATE.headerDate }}>
+          YoY &Delta;%
+        </div>
+        {periods.map((p, i) => {
+          const g = growth[i];
+          return (
+            <div
+              key={p}
+              className="mono px-1 text-right text-[10.5px] font-semibold"
+              style={{ color: g == null ? SLATE.headerDate : g >= 0 ? "var(--up)" : "var(--down)", ...TABULAR }}
+            >
+              {g == null ? "—" : `${g >= 0 ? "+" : ""}${g.toFixed(1)}%`}
+            </div>
+          );
+        })}
         <div />
       </div>
     </div>
