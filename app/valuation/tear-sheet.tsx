@@ -157,20 +157,252 @@ function StatLine({ label, value }: { label: string; value: string }) {
   );
 }
 
+// Annotation-only accent for the YoY line — kept distinct from the
+// value bars' navy/red (var(--accent) / var(--down)) so the two series
+// are never confused; not used for any categorical "series N" purpose.
+const LINE_COLOR = "#0284C7";
+const COMBO_CHART_H = 110;
+
+/** Same zero-anchored geometry as the bars, but returning the pixel Y of
+ * a single point (not a bar box) — used to plot the YoY line in the same
+ * coordinate space as its own (independent) scale. */
+function valueToY(v: number, geom: { maxPos: number; maxNegAbs: number; posFrac: number }, height: number): number {
+  const zeroY = geom.posFrac * height;
+  if (v >= 0) {
+    const frac = geom.maxPos > 0 ? v / geom.maxPos : 0;
+    return zeroY - frac * geom.posFrac * height;
+  }
+  const frac = geom.maxNegAbs > 0 ? -v / geom.maxNegAbs : 0;
+  return zeroY + frac * (1 - geom.posFrac) * height;
+}
+
+/** First/last non-null, non-zero, same-sign values define the CAGR span
+ * — a sign flip (e.g. a loss-making year turning profitable) has no
+ * meaningful compound "growth rate", so that still reports "n/a" rather
+ * than a misleading number. Magnitude (abs) is what compounds, since a
+ * sign is a direction, not a quantity. */
+function computeCagr(values: (number | null)[]): { span: number; cagr: number | null } {
+  const firstIdx = values.findIndex((v) => v != null && v !== 0);
+  let lastIdx = -1;
+  for (let i = values.length - 1; i >= 0; i--) {
+    if (values[i] != null && values[i] !== 0) {
+      lastIdx = i;
+      break;
+    }
+  }
+  if (firstIdx < 0 || lastIdx <= firstIdx) return { span: 0, cagr: null };
+  const first = values[firstIdx]!;
+  const last = values[lastIdx]!;
+  const span = lastIdx - firstIdx;
+  const sameSign = (first > 0 && last > 0) || (first < 0 && last < 0);
+  if (!sameSign) return { span, cagr: null };
+  return { span, cagr: Math.pow(Math.abs(last) / Math.abs(first), 1 / span) - 1 };
+}
+
+function tooltipText(period: string, v: number | null, growthPct: number | null, format: TearSheetFormat): string {
+  const amount = v == null ? "—" : formatFinancialValue(v, format);
+  const yoy = growthPct == null ? "—" : `${growthPct >= 0 ? "+" : ""}${growthPct.toFixed(1)}%`;
+  return `${period}: ${amount}  |  YoY: ${yoy}`;
+}
+
+/** Every bar/point's horizontal anchor is expressed as a fraction (0–100)
+ * of the FULL chart width, sized against `maxPeriods` (the company's true
+ * "All" history length) rather than the currently-shown period count —
+ * so switching 1Y/3Y/5Y/All never changes the bar's own width, only how
+ * much of the (wider or narrower) column sits empty beside it. Anchored
+ * to each column's right edge (minus a small inset) to land under the
+ * right-aligned year number in the table header above, not the column's
+ * geometric center. */
+function barGeometryPct(i: number, currentN: number, maxPeriods: number) {
+  const refColPct = 100 / Math.max(maxPeriods, 1);
+  const widthPct = 0.8 * refColPct;
+  const insetPct = 0.15 * refColPct;
+  const colRightPct = ((i + 1) / currentN) * 100;
+  const rightPct = colRightPct - insetPct;
+  const leftPct = rightPct - widthPct;
+  return { leftPct, widthPct, centerPct: rightPct - widthPct / 2 };
+}
+
+/** The bar+line combo chart for one expanded row — bars (primary scale,
+ * $ amount) and a YoY% line (its own independent scale) share one plot
+ * so both are visible without doubling the row's vertical footprint.
+ * Deliberately not axis-labeled on either side: a shared pixel height
+ * across two unrelated scales is only meaningful with the line's own
+ * point labels, never an implied numeric comparison between the two. */
+function ComboChart({
+  periods,
+  maxPeriods,
+  values,
+  growth,
+  format,
+}: {
+  periods: string[];
+  maxPeriods: number;
+  values: (number | null)[];
+  growth: (number | null)[];
+  format: TearSheetFormat;
+}) {
+  const n = periods.length;
+  const nums = values.filter((v): v is number => v != null);
+  const geom = nums.length > 0 ? computeZeroGeometry(nums) : null;
+  const growthNums = growth.filter((g): g is number => g != null);
+  const growthGeom = growthNums.length > 0 ? computeZeroGeometry(growthNums) : null;
+
+  // Group indices with a real YoY value into contiguous runs so the line
+  // breaks across a genuine data gap instead of connecting across it.
+  const runs: number[][] = [];
+  let current: number[] = [];
+  growth.forEach((g, i) => {
+    if (g == null) {
+      if (current.length) runs.push(current);
+      current = [];
+    } else {
+      current.push(i);
+    }
+  });
+  if (current.length) runs.push(current);
+
+  return (
+    <div style={{ position: "relative", height: COMBO_CHART_H, marginTop: 16, marginBottom: 8 }}>
+      {periods.map((p, i) => {
+        const { leftPct, widthPct } = barGeometryPct(i, n, maxPeriods);
+        const v = values[i];
+        return (
+          <div
+            key={p}
+            className="absolute inset-y-0"
+            style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+            title={tooltipText(p, v, growth[i], format)}
+          >
+            {v == null || !geom ? (
+              <span
+                aria-hidden
+                className="absolute text-[10px]"
+                style={{ left: "50%", top: "50%", color: SLATE.headerDate, transform: "translate(-50%, -50%)" }}
+              >
+                —
+              </span>
+            ) : (
+              <div
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  ...(() => {
+                    const zeroTopPct = geom.posFrac * 100;
+                    let topPct: number;
+                    let heightPct: number;
+                    if (v >= 0) {
+                      const h = geom.maxPos > 0 ? (v / geom.maxPos) * zeroTopPct : 0;
+                      heightPct = v === 0 ? 0 : Math.max(h, 1.5);
+                      topPct = zeroTopPct - heightPct;
+                    } else {
+                      const negZonePct = 100 - zeroTopPct;
+                      const h = geom.maxNegAbs > 0 ? (-v / geom.maxNegAbs) * negZonePct : 0;
+                      heightPct = Math.max(h, 1.5);
+                      topPct = zeroTopPct;
+                    }
+                    return { top: `${topPct}%`, height: `${heightPct}%` };
+                  })(),
+                  background: v < 0 ? "var(--down)" : "var(--accent)",
+                  borderRadius: 2,
+                }}
+              />
+            )}
+          </div>
+        );
+      })}
+
+      {geom && geom.maxPos > 0 && geom.maxNegAbs > 0 && (
+        <div
+          aria-hidden
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: `${geom.posFrac * 100}%`,
+            height: 1,
+            background: SLATE.rowDivider,
+          }}
+        />
+      )}
+
+      {growthGeom && (
+        <svg
+          viewBox={`0 0 100 ${COMBO_CHART_H}`}
+          preserveAspectRatio="none"
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" }}
+        >
+          {runs.map((run, ri) => (
+            <polyline
+              key={ri}
+              points={run
+                .map((i) => `${barGeometryPct(i, n, maxPeriods).centerPct},${valueToY(growth[i]!, growthGeom, COMBO_CHART_H)}`)
+                .join(" ")}
+              fill="none"
+              stroke={LINE_COLOR}
+              strokeWidth={1.5}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+      )}
+
+      {growthGeom &&
+        growth.map((g, i) => {
+          if (g == null) return null;
+          const y = valueToY(g, growthGeom, COMBO_CHART_H);
+          const labelAbove = y > 16;
+          return (
+            <div key={i} style={{ position: "absolute", left: `${barGeometryPct(i, n, maxPeriods).centerPct}%`, top: y }}>
+              <div
+                style={{
+                  position: "absolute",
+                  width: 5,
+                  height: 5,
+                  borderRadius: "50%",
+                  background: LINE_COLOR,
+                  transform: "translate(-50%, -50%)",
+                }}
+              />
+              <span
+                className="mono"
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  top: labelAbove ? -16 : 6,
+                  transform: "translateX(-50%)",
+                  fontSize: 9,
+                  fontWeight: 600,
+                  whiteSpace: "nowrap",
+                  color: g >= 0 ? "var(--up)" : "var(--down)",
+                }}
+              >
+                {`${g >= 0 ? "+" : ""}${g.toFixed(1)}%`}
+              </span>
+            </div>
+          );
+        })}
+    </div>
+  );
+}
+
 /** Click-to-expand detail view, shown aligned exactly under the table's
- * year columns (same colgroup percentages as the parent table) so bars
- * never drift out from under their header. Shows information NOT already
- * visible in the collapsed row: a correctly zero-anchored value-bar chart
- * (no repeated value labels — those are in the row above), a YoY growth-%
- * small multiple (kept as its own pane rather than a dual-axis overlay),
- * and a compact CAGR/Max/Min stats panel tucked into the label column's
- * own width. */
+ * year columns via the same CSS Grid column template as the parent
+ * table's colgroup (label % + N equal period cols + trend %), so the
+ * combo chart below never drifts out from under its header. Shows
+ * information NOT already visible in the collapsed row: a bar+line
+ * combo (zero-anchored $ bars plus a YoY% line, each on its own scale)
+ * and a compact CAGR readout — no repeated value text, no Max/Min
+ * (redundant with the bars themselves). */
 function ExpandedTrend({
   periods,
+  maxPeriods,
   values,
   format,
 }: {
   periods: string[];
+  maxPeriods: number;
   values: (number | null)[];
   format: TearSheetFormat;
 }) {
@@ -178,92 +410,46 @@ function ExpandedTrend({
   if (nums.length === 0) {
     return <p className="px-3 py-3 text-xs" style={{ color: SLATE.headerDate }}>No data available.</p>;
   }
-  const geom = computeZeroGeometry(nums);
 
+  // Institutional convention: YoY for a cost/expense line (stored
+  // negative) tracks how its magnitude changed, not its signed delta —
+  // SG&A deepening from (2,858.0) to (3,039.0) is a +6.3% increase in
+  // spend, not a negative-over-negative artifact.
   const growth: (number | null)[] = values.map((v, i) => {
     if (i === 0) return null;
     const prev = values[i - 1];
     if (v == null || prev == null || prev === 0) return null;
-    return ((v - prev) / Math.abs(prev)) * 100;
+    return ((Math.abs(v) - Math.abs(prev)) / Math.abs(prev)) * 100;
   });
-  const growthNums = growth.filter((g): g is number => g != null);
-  const growthGeom = growthNums.length > 0 ? computeZeroGeometry(growthNums) : null;
 
-  const firstIdx = values.findIndex((v) => v != null);
-  const lastIdx = values.length - 1 - [...values].reverse().findIndex((v) => v != null);
-  const first = firstIdx >= 0 ? values[firstIdx] : null;
-  const last = lastIdx >= 0 ? values[lastIdx] : null;
-  const span = lastIdx - firstIdx;
-  const cagr = first != null && last != null && first > 0 && last > 0 && span > 0 ? Math.pow(last / first, 1 / span) - 1 : null;
-  const max = Math.max(...nums);
-  const min = Math.min(...nums);
+  const { span, cagr } = computeCagr(values);
+  const gridTemplate = `${LABEL_COL_PCT}% repeat(${periods.length}, 1fr) ${TREND_COL_PCT}%`;
 
   return (
     <div className="px-2 py-3">
-      <table className="w-full border-collapse" style={{ tableLayout: "fixed" }}>
-        <colgroup>
-          <col style={{ width: `${LABEL_COL_PCT}%` }} />
-          {periods.map((_, i) => (
-            <col key={i} style={{ width: `${(100 - LABEL_COL_PCT - TREND_COL_PCT) / periods.length}%` }} />
-          ))}
-          <col style={{ width: `${TREND_COL_PCT}%` }} />
-        </colgroup>
-        <tbody>
-          <tr>
-            <td className="px-3 align-middle">
-              <div className="flex flex-col gap-1">
-                <StatLine label={span > 0 ? `${span}Y CAGR` : "CAGR"} value={cagr == null ? "n/a" : `${(cagr * 100).toFixed(1)}%`} />
-                <StatLine label="Max" value={formatFinancialValue(max, format)} />
-                <StatLine label="Min" value={formatFinancialValue(min, format)} />
-              </div>
-            </td>
-            {periods.map((p, i) => (
-              <td key={p} className="px-1 align-bottom">
-                <ZeroAnchoredBar v={values[i]} geom={geom} height={64} />
-              </td>
-            ))}
-            <td />
-          </tr>
-          <tr>
-            <td className="px-3 pt-1 text-[10px]" style={{ color: SLATE.headerDate }}>
-              Value
-            </td>
-            {periods.map((p) => (
-              <td key={p} className="mono px-1 pt-1 text-center text-[10px]" style={{ color: SLATE.headerDate }}>
-                {p}
-              </td>
-            ))}
-            <td />
-          </tr>
-          {growthGeom && (
-            <>
-              <tr aria-hidden="true">
-                <td colSpan={periods.length + 2} style={{ height: 10, padding: 0 }} />
-              </tr>
-              <tr>
-                <td className="px-3 text-[10px]" style={{ color: SLATE.headerDate }}>
-                  YoY &Delta;%
-                </td>
-                {periods.map((p, i) => (
-                  <td key={p} className="px-1 align-middle">
-                    <ZeroAnchoredBar v={growth[i]} geom={growthGeom} height={28} />
-                  </td>
-                ))}
-                <td />
-              </tr>
-              <tr>
-                <td />
-                {periods.map((p, i) => (
-                  <td key={p} className="mono px-1 pb-1 text-center text-[9px]" style={{ color: SLATE.headerDate }}>
-                    {growth[i] == null ? "" : `${growth[i]! >= 0 ? "+" : ""}${Math.round(growth[i]!)}%`}
-                  </td>
-                ))}
-                <td />
-              </tr>
-            </>
-          )}
-        </tbody>
-      </table>
+      <div style={{ display: "grid", gridTemplateColumns: gridTemplate, alignItems: "center" }}>
+        <div className="px-3">
+          <div className="flex flex-col gap-1.5">
+            <StatLine label={span > 0 ? `${span}Y CAGR` : "CAGR"} value={cagr == null ? "n/a" : `${(cagr * 100).toFixed(1)}%`} />
+            <div className="flex items-center gap-1.5">
+              <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 2, background: "var(--accent)" }} />
+              <span className="text-[9.5px]" style={{ color: SLATE.headerDate }}>
+                Value
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span style={{ display: "inline-block", width: 7, height: 1.5, background: LINE_COLOR }} />
+              <span className="text-[9.5px]" style={{ color: SLATE.headerDate }}>
+                YoY &Delta;%
+              </span>
+            </div>
+          </div>
+        </div>
+        <div style={{ gridColumn: `2 / span ${periods.length}` }}>
+          <ComboChart periods={periods} maxPeriods={maxPeriods} values={values} growth={growth} format={format} />
+        </div>
+        <div />
+      </div>
     </div>
   );
 }
@@ -272,6 +458,7 @@ function PanelTable({
   panelKey,
   panel,
   periods,
+  maxPeriods,
   currencyUnit,
   expanded,
   onToggle,
@@ -279,6 +466,7 @@ function PanelTable({
   panelKey: string;
   panel: TearSheetPanel;
   periods: string[];
+  maxPeriods: number;
   currencyUnit: string;
   expanded: Set<string>;
   onToggle: (key: string) => void;
@@ -410,7 +598,7 @@ function PanelTable({
                         colSpan={periods.length + 2}
                         style={{ padding: 0, background: "#ffffff", borderBottom: `1px solid ${SLATE.rowDivider}` }}
                       >
-                        <ExpandedTrend periods={periods} values={r.values} format={r.format} />
+                        <ExpandedTrend periods={periods} maxPeriods={maxPeriods} values={r.values} format={r.format} />
                       </td>
                     </tr>
                   )}
@@ -600,6 +788,7 @@ export function TearSheet({ data, ticker }: { data: TearSheetData; ticker?: stri
             panelKey={key}
             panel={panel}
             periods={shown.periods}
+            maxPeriods={data.periods.length}
             currencyUnit={shown.currencyUnit}
             expanded={expanded}
             onToggle={toggle}
