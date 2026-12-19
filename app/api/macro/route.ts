@@ -11,6 +11,10 @@ const METRICS: { key: string; symbol: string; label: string; kind: "index" | "yi
   { key: "nasdaq100", symbol: "^NDX", label: "Nasdaq 100", kind: "index" },
   { key: "us10y", symbol: "^TNX", label: "US 10Y Treasury Yield", kind: "yield" },
   { key: "vix", symbol: "^VIX", label: "VIX", kind: "index" },
+  // Added for the homepage cover's telemetry strip (components/cover.tsx).
+  { key: "dowjones", symbol: "^DJI", label: "Dow Jones", kind: "index" },
+  { key: "nasdaq", symbol: "^IXIC", label: "Nasdaq Composite", kind: "index" },
+  { key: "dxy", symbol: "DX-Y.NYB", label: "US Dollar Index", kind: "index" },
 ];
 
 function oneYearAgo(): string {

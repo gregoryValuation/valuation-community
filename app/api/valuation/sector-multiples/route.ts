@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { fetchCompanyFinancials } from "@/lib/sec-edgar";
 import { getRegularMarketPrice } from "@/lib/yahoo";
 import { computeCompSnapshot, type CompSnapshot } from "@/lib/valuation-multiples";
@@ -46,6 +46,14 @@ async function snapshotFor(ticker: string): Promise<CompSnapshot | null> {
 // the first (in a warm instance) instant instead of a ~10s recompute.
 const CACHE_TTL_MS = 21600_000; // 6 hours
 let cache: { at: number; body: unknown } | null = null;
+// Stale-while-revalidate guard: once the 6h window has passed, the first
+// request after that would otherwise block for the full ~145-ticker
+// recompute (the SEC half is now fast via the Blob pre-ingest, but each
+// ticker's live Yahoo price still has no bulk endpoint available without
+// auth — confirmed directly, not assumed). Serving the stale body
+// immediately and refreshing in the background means nobody pays that
+// cost synchronously; `revalidating` dedupes concurrent refreshes.
+let revalidating: Promise<void> | null = null;
 
 async function computeSectorMultiples() {
   const buckets = [...new Set(MEGA_CAP_POOL.map((e) => e.bucket))];
@@ -78,11 +86,33 @@ async function computeSectorMultiples() {
   return { rows };
 }
 
+function refreshInBackground() {
+  if (revalidating) return;
+  revalidating = computeSectorMultiples()
+    .then((body) => {
+      cache = { at: Date.now(), body };
+    })
+    .catch(() => {
+      // Keep serving the previous (now extra-stale) cache rather than
+      // let a transient failure clear it — a worse-but-real number beats
+      // none.
+    })
+    .finally(() => {
+      revalidating = null;
+    });
+}
+
 export async function GET() {
-  if (cache && Date.now() - cache.at < CACHE_TTL_MS) {
-    return NextResponse.json(cache.body);
+  if (!cache) {
+    const body = await computeSectorMultiples();
+    cache = { at: Date.now(), body };
+    return NextResponse.json(body);
   }
-  const body = await computeSectorMultiples();
-  cache = { at: Date.now(), body };
-  return NextResponse.json(body);
+  if (Date.now() - cache.at >= CACHE_TTL_MS) {
+    // Scheduled via `after` (not called bare) so the platform keeps this
+    // function instance alive long enough to finish the refresh instead
+    // of tearing it down the moment the response below is sent.
+    after(() => refreshInBackground());
+  }
+  return NextResponse.json(cache.body);
 }

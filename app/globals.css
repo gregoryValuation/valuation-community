@@ -125,6 +125,52 @@ textarea:focus-visible {
   border-radius: 6px;
 }
 
+/* ---------- homepage scroll-curtain cover (components/cover.tsx) ---------- */
+@keyframes ambient-pulse {
+  0%, 100% { transform: scale(1) translateY(0); opacity: 0.72; }
+  50% { transform: scale(1.06) translateY(-10px); opacity: 1; }
+}
+.ambient-orb {
+  animation: ambient-pulse 9s ease-in-out infinite;
+}
+
+@keyframes wave-drift {
+  0%, 100% { transform: translateX(0px); }
+  50% { transform: translateX(-22px); }
+}
+.wave-drift {
+  animation: wave-drift 14s ease-in-out infinite;
+}
+.wave-drift-slow {
+  animation: wave-drift 20s ease-in-out infinite reverse;
+}
+
+@keyframes wheel-dot {
+  0% { transform: translateY(0); opacity: 1; }
+  65% { transform: translateY(10px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 0; }
+}
+.wheel-dot {
+  animation: wheel-dot 1.9s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+
+@keyframes chevron-bob {
+  0%, 100% { transform: translateY(0); opacity: 0.65; }
+  50% { transform: translateY(4px); opacity: 1; }
+}
+.chevron-bob {
+  animation: chevron-bob 1.9s ease-in-out infinite;
+}
+
+@keyframes cover-enter {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.enter-1 { animation: cover-enter 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.enter-2 { animation: cover-enter 0.9s 0.1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.enter-3 { animation: cover-enter 0.9s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.enter-4 { animation: cover-enter 1.0s 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
 @media (prefers-reduced-motion: reduce) {
   button,
   a,
@@ -136,7 +182,16 @@ textarea:focus-visible {
     transition: none;
   }
   .fade-in-up,
-  .skeleton {
+  .skeleton,
+  .ambient-orb,
+  .wave-drift,
+  .wave-drift-slow,
+  .wheel-dot,
+  .chevron-bob,
+  .enter-1,
+  .enter-2,
+  .enter-3,
+  .enter-4 {
     animation: none;
   }
 }

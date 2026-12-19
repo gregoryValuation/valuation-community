@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
+function NavLink({ href, dark, children }: { href: string; dark?: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
   const active = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
   const ref = useRef<HTMLAnchorElement>(null);
@@ -18,15 +18,19 @@ function NavLink({ href, children }: { href: string; children: React.ReactNode }
     if (active) ref.current?.blur();
   }, [active]);
 
+  const inactiveColor = dark ? "rgba(203,213,225,0.85)" : "var(--muted)";
+  const activeColor = dark ? "#ffffff" : "var(--ink)";
+  const activeBorder = dark ? "#ffffff" : "var(--accent)";
+
   return (
     <Link
       ref={ref}
       href={href}
-      className="pb-1"
+      className="pb-1 transition-colors"
       style={{
-        color: active ? "var(--ink)" : "var(--muted)",
+        color: active ? activeColor : inactiveColor,
         fontWeight: active ? 700 : undefined,
-        borderBottom: active ? "2px solid var(--accent)" : "2px solid transparent",
+        borderBottom: active ? `2px solid ${activeBorder}` : "2px solid transparent",
       }}
     >
       {children}
@@ -34,21 +38,25 @@ function NavLink({ href, children }: { href: string; children: React.ReactNode }
   );
 }
 
-export function NavLinks({ signedIn }: { signedIn: boolean }) {
+export function NavLinks({ signedIn, dark }: { signedIn: boolean; dark?: boolean }) {
   return (
     <div className="flex items-center gap-9 text-xs font-semibold uppercase tracking-wider">
-      <NavLink href="/">Home</NavLink>
-      <NavLink href="/community">Community</NavLink>
-      <NavLink href="/lab">Lab</NavLink>
-      <NavLink href="/valuation">Valuation</NavLink>
+      <NavLink href="/" dark={dark}>Valuation</NavLink>
+      <NavLink href="/lab" dark={dark}>Portfolio Lab</NavLink>
+      <NavLink href="/community" dark={dark}>Community</NavLink>
       {signedIn ? (
-        <NavLink href="/profile">Profile</NavLink>
+        <NavLink href="/profile" dark={dark}>Profile</NavLink>
       ) : (
         <>
-          <NavLink href="/login">Log in</NavLink>
+          <NavLink href="/login" dark={dark}>Log in</NavLink>
           <Link
             href="/signup"
-            className="rounded bg-[var(--accent)] px-4 py-2 text-[var(--background)] normal-case tracking-normal hover:opacity-90"
+            className="rounded px-4 py-2 normal-case tracking-normal transition-colors hover:opacity-90"
+            style={
+              dark
+                ? { background: "rgba(255,255,255,0.12)", color: "#ffffff", border: "1px solid rgba(255,255,255,0.28)" }
+                : { background: "var(--accent)", color: "var(--background)" }
+            }
           >
             Sign up
           </Link>

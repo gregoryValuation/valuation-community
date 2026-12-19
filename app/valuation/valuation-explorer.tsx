@@ -10,6 +10,7 @@ import { MacroPanel } from "./macro-panel";
 import { BenchmarkTable } from "./benchmark-table";
 import { SectorMultiplesTable } from "./sector-multiples-table";
 import { SLATE } from "./slate-theme";
+import { scrollToValuationWorkspace } from "@/components/cover";
 
 type TabKey = "financials" | "analysis" | "comps";
 type Suggestion = { ticker: string; name: string };
@@ -74,6 +75,8 @@ export function ValuationExplorer() {
   const [tab, setTab] = useState<TabKey>("financials");
 
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [expandBucket, setExpandBucket] = useState<string | null>(null);
+  const [expandSignal, setExpandSignal] = useState(0);
   // Lazy initializer (not an effect) — only needs to run once, reading
   // localStorage synchronously during the initial client render.
   const [recentTickers, setRecentTickers] = useState<string[]>(() => {
@@ -101,6 +104,12 @@ export function ValuationExplorer() {
     });
   }
 
+  function selectSectorChip(bucket: string) {
+    setExpandBucket(bucket);
+    setExpandSignal((n) => n + 1);
+    document.getElementById("sectors")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   function removeRecent(t: string) {
     setRecentTickers((cur) => {
       const next = cur.filter((x) => x !== t);
@@ -122,7 +131,11 @@ export function ValuationExplorer() {
       const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
       if ((e.key === "/" && !typing) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
         e.preventDefault();
-        searchInputRef.current?.focus();
+        // The input sits below the homepage's full-viewport cover until
+        // you scroll past it — focusing it alone was a silent no-op from
+        // the user's perspective since nothing visibly happened.
+        scrollToValuationWorkspace();
+        window.setTimeout(() => searchInputRef.current?.focus(), 520);
       }
     }
     document.addEventListener("keydown", handleKeyDown);
@@ -206,9 +219,20 @@ export function ValuationExplorer() {
       {!data && (
         <div className="grid gap-8 py-8 sm:grid-cols-[1.35fr_1fr] sm:items-start">
           <div>
-            <h1 className="serif mb-2 text-[34px] font-bold leading-tight text-[var(--ink)]">Valuation</h1>
-            <p className="mb-4 text-xs text-[var(--muted)]">
-              US-listed SEC filers · 10-year standardized 10-K data · live comps engine
+            <div className="mb-3 flex items-center gap-2.5">
+              <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--up)]" />
+              <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--muted)]">
+                US Market Valuation Workspace
+              </span>
+            </div>
+            <h1 className="serif mb-2 text-[32px] sm:text-[38px] font-semibold leading-[1.12] tracking-tight text-[var(--ink)]">
+              Search any company.
+              <br />
+              Or start from a sector.
+            </h1>
+            <p className="mb-5 max-w-xl text-sm leading-relaxed text-[var(--muted)]">
+              Standardized 10-year SEC 10-K financials, automated tear sheets, and live comps — individual companies
+              open only when you search or drill into a sector.
             </p>
 
             <div ref={searchBoxRef} className="relative w-full max-w-[600px]">
@@ -226,6 +250,7 @@ export function ValuationExplorer() {
                     <path d="m20 20-3.5-3.5" />
                   </svg>
                   <input
+                    id="ticker-input"
                     ref={searchInputRef}
                     value={tickerInput}
                     onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
@@ -301,6 +326,27 @@ export function ValuationExplorer() {
                 ))}
               </div>
             )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-[var(--muted)]">Explore sector:</span>
+              {[
+                ["Technology", "technology"],
+                ["Financials", "financials"],
+                ["Health Care", "healthcare"],
+                ["Consumer", "consumer"],
+                ["Industrials", "industrials"],
+                ["Energy", "energy"],
+              ].map(([label, bucket]) => (
+                <button
+                  key={bucket}
+                  type="button"
+                  onClick={() => selectSectorChip(bucket)}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--panel)] px-2.5 py-1 text-[var(--ink)] hover:border-[var(--accent)] hover:bg-[var(--panel-hover)]"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <MacroPanel />
@@ -312,7 +358,7 @@ export function ValuationExplorer() {
           <section>
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: SLATE.headerDate }}>
-                Benchmark Companies
+                Sector Bellwethers
               </span>
               <span className="text-[11px]" style={{ color: SLATE.headerDate }}>
                 Click a row to open its full model
@@ -321,13 +367,13 @@ export function ValuationExplorer() {
             <BenchmarkTable onSelect={(t) => search(t)} />
           </section>
 
-          <section>
+          <section id="sectors">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: SLATE.headerDate }}>
                 Sector Valuation Multiples
               </span>
             </div>
-            <SectorMultiplesTable onSelect={(t) => search(t)} />
+            <SectorMultiplesTable onSelect={(t) => search(t)} expandBucket={expandBucket} expandSignal={expandSignal} />
           </section>
         </div>
       )}

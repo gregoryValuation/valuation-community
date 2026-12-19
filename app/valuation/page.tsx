@@ -1,9 +1,7 @@
-import { ValuationExplorer } from "./valuation-explorer";
+import { redirect } from "next/navigation";
 
+// Valuation is the homepage now — redirect anyone with an old /valuation
+// link or bookmark straight to /.
 export default function ValuationPage() {
-  return (
-    <div className="mx-auto max-w-[1280px] px-14 py-10">
-      <ValuationExplorer />
-    </div>
-  );
+  redirect("/");
 }

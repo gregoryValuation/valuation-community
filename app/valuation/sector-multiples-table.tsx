@@ -165,9 +165,28 @@ function CompanyTable({ companies, onSelect }: { companies: SectorCompany[]; onS
  * full, sortable company list behind that median; click a company to open
  * its full model. Sector groupings are this site's own coarse buckets,
  * not a claim of strict GICS-11 compliance. */
-export function SectorMultiplesTable({ onSelect }: { onSelect: (ticker: string) => void }) {
+export function SectorMultiplesTable({
+  onSelect,
+  expandBucket,
+  expandSignal,
+}: {
+  onSelect: (ticker: string) => void;
+  /** Externally-driven expand — e.g. a "jump to sector" chip elsewhere on
+   * the page. `expandSignal` is a nonce the caller bumps on every click
+   * so re-selecting the same bucket after collapsing it still re-expands
+   * (a plain value-equality dependency wouldn't re-fire for a repeat). */
+  expandBucket?: string | null;
+  expandSignal?: number;
+}) {
   const [rows, setRows] = useState<SectorRow[] | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!expandBucket) return;
+    const id = window.setTimeout(() => setExpanded(expandBucket), 0);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandSignal]);
 
   useEffect(() => {
     let cancelled = false;
