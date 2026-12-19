@@ -153,7 +153,10 @@ async function getJson(url: string): Promise<unknown> {
 
 let tickerMapCache: Map<string, { cik: string; title: string }> | null = null;
 
-async function tickerLookupMap(): Promise<Map<string, { cik: string; title: string }>> {
+/** Exported for scripts/ingest-sec-bulk.ts, which needs to cross-reference
+ * every CIK in SEC's bulk companyfacts.zip against a live ticker (the zip
+ * includes defunct/delisted filers with no real ticker to cache under). */
+export async function tickerLookupMap(): Promise<Map<string, { cik: string; title: string }>> {
   if (tickerMapCache) return tickerMapCache;
   // This file rarely changes (SEC updates it incrementally), so — unlike
   // every other SEC call in this module — it uses Next.js's persistent
@@ -408,30 +411,20 @@ function extractAllAnnualFacts(
   return rows;
 }
 
-export async function fetchCompanyFinancials(
-  identifier: string,
-  years = 10,
-  // Scanning every us-gaap tag for a full statement dump is only needed
-  // by the main per-company page — the comps/sector-multiples/benchmark
-  // routes fan out to dozens of tickers just for a couple of curated
-  // multiples and never read `allFacts`, so they skip this entirely.
-  includeAllFacts = false
-): Promise<CompanyFinancials> {
-  const resolved = await resolveCik(identifier.trim());
-  if (!resolved) throw new Error(`SEC EDGAR has no CIK mapping for ticker "${identifier}".`);
-  const { cik, matchedTicker, companyName } = resolved;
+export type GaapFacts = Record<string, { units?: Record<string, XbrlFact[]> }>;
 
-  const facts = (await getJson(`${COMPANY_FACTS_URL}${cik}.json`)) as {
-    facts?: { "us-gaap"?: Record<string, { units?: Record<string, XbrlFact[]> }> };
-  };
-  const gaap = facts.facts?.["us-gaap"];
-  if (!gaap) {
-    throw new Error(
-      `SEC EDGAR returned no us-gaap XBRL data for "${identifier}" — likely a foreign private ` +
-        "issuer (20-F/40-F) rather than a US domestic filer, which this tool doesn't support."
-    );
-  }
-
+/** Pure — no network calls. Shared by the live per-ticker path below and
+ * by `scripts/ingest-sec-bulk.ts`, which reads each company's raw
+ * companyfacts JSON straight out of SEC's bulk `companyfacts.zip`
+ * instead of one live HTTP request per ticker. */
+function buildFinancialsFromGaap(
+  gaap: GaapFacts,
+  companyName: string,
+  cik: string,
+  matchedTicker: string,
+  years: number,
+  includeAllFacts: boolean
+): CompanyFinancials {
   const concept: Record<string, Map<string, number>> = {};
   for (const [name, tags] of Object.entries(CONCEPT_TAGS)) {
     concept[name] = pickConcept(gaap, tags);
@@ -440,7 +433,7 @@ export async function fetchCompanyFinancials(
 
   const revenueSeries = concept.revenue;
   if (revenueSeries.size === 0) {
-    throw new Error(`SEC EDGAR has no revenue data for "${identifier}".`);
+    throw new Error(`SEC EDGAR has no revenue data for "${matchedTicker}".`);
   }
   const fiscalYears = [...revenueSeries.keys()].sort().slice(-years);
 
@@ -513,6 +506,129 @@ export async function fetchCompanyFinancials(
   };
 
   return { companyName: companyName || matchedTicker, cik, matchedTicker, series, allFacts, warnings };
+}
+
+// ---------------------------------------------------------------------------
+// Pre-ingested financials cache (Vercel Blob)
+// ---------------------------------------------------------------------------
+//
+// Annual (10-K) figures only change when a company files a new 10-K —
+// once a year per company, never intraday — so there's no need to hit
+// SEC's per-ticker companyfacts endpoint on every request. A manually-run
+// script (scripts/ingest-sec-bulk.ts) downloads SEC's own daily bulk
+// companyfacts.zip a few times a year and writes one compact, already-
+// parsed JSON file per ticker here; normal page traffic just reads that.
+// A ticker missing from the cache (newly listed since the last ingest
+// run, or the store not yet populated) transparently falls back to the
+// live per-ticker fetch below — this is a pure performance layer, never
+// a correctness requirement.
+//
+// Public Blob access (not private): the cached content is exactly SEC's
+// own public-record company filings, nothing sensitive — and reading a
+// private blob by bearer token (outside a live Vercel OIDC context) was
+// confirmed to 403 the Blob API regardless of token/storeId combination
+// tried, so public access is both the simpler and the correct choice
+// here, not a security tradeoff.
+
+const FINANCIALS_BLOB_PREFIX = "financials/";
+
+async function getCachedFinancials(ticker: string): Promise<CompanyFinancials | null> {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return null;
+  try {
+    const { get } = await import("@vercel/blob");
+    const result = await get(`${FINANCIALS_BLOB_PREFIX}${ticker}.json`, { access: "public" });
+    if (!result || result.statusCode !== 200) return null;
+    const text = await new Response(result.stream).text();
+    return JSON.parse(text) as CompanyFinancials;
+  } catch {
+    return null;
+  }
+}
+
+/** Used only by scripts/ingest-sec-bulk.ts — not called from any request
+ * path. Always written with the full fetchable history and every
+ * line item (`allFacts`); `sliceCompanyFinancials` below trims that down
+ * per-request to whatever the caller actually asked for. */
+export async function putCachedFinancials(ticker: string, data: CompanyFinancials): Promise<void> {
+  const { put } = await import("@vercel/blob");
+  await put(`${FINANCIALS_BLOB_PREFIX}${ticker}.json`, JSON.stringify(data), {
+    access: "public",
+    contentType: "application/json",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+  });
+}
+
+function sliceCompanyFinancials(data: CompanyFinancials, years: number, includeAllFacts: boolean): CompanyFinancials {
+  const fullYears = data.series.fiscalYears;
+  const fiscalYears = fullYears.slice(-years);
+  const dropped = fullYears.length - fiscalYears.length;
+  const sliceAligned = <T,>(arr: T[]): T[] => (dropped > 0 ? arr.slice(dropped) : arr);
+
+  const series = Object.fromEntries(
+    Object.entries(data.series).map(([key, values]) => [key, key === "fiscalYears" ? fiscalYears : sliceAligned(values as unknown[])])
+  ) as unknown as FiscalSeries;
+
+  const allFacts = includeAllFacts
+    ? data.allFacts.map((f) => ({ ...f, values: sliceAligned(f.values) }))
+    : [];
+
+  const warnings =
+    fullYears.length < years
+      ? [`Only ${fullYears.length} fiscal years of history available (requested ${years}) — likely a recent listing or short XBRL tagging history.`]
+      : [];
+
+  return { ...data, series, allFacts, warnings };
+}
+
+export async function fetchCompanyFinancials(
+  identifier: string,
+  years = 10,
+  // Scanning every us-gaap tag for a full statement dump is only needed
+  // by the main per-company page — the comps/sector-multiples/benchmark
+  // routes fan out to dozens of tickers just for a couple of curated
+  // multiples and never read `allFacts`, so they skip this entirely.
+  includeAllFacts = false
+): Promise<CompanyFinancials> {
+  const resolved = await resolveCik(identifier.trim());
+  if (!resolved) throw new Error(`SEC EDGAR has no CIK mapping for ticker "${identifier}".`);
+  const { cik, matchedTicker, companyName } = resolved;
+
+  const cached = await getCachedFinancials(matchedTicker);
+  if (cached) return sliceCompanyFinancials(cached, years, includeAllFacts);
+
+  const facts = (await getJson(`${COMPANY_FACTS_URL}${cik}.json`)) as {
+    facts?: { "us-gaap"?: GaapFacts };
+  };
+  const gaap = facts.facts?.["us-gaap"];
+  if (!gaap) {
+    throw new Error(
+      `SEC EDGAR returned no us-gaap XBRL data for "${identifier}" — likely a foreign private ` +
+        "issuer (20-F/40-F) rather than a US domestic filer, which this tool doesn't support."
+    );
+  }
+  return buildFinancialsFromGaap(gaap, companyName, cik, matchedTicker, years, includeAllFacts);
+}
+
+/** Entry point for scripts/ingest-sec-bulk.ts — builds the same
+ * `CompanyFinancials` shape as the live path, from a raw companyfacts
+ * JSON object already in memory (one entry out of SEC's bulk zip),
+ * no HTTP request. Always computes `allFacts` (the bulk job isn't
+ * latency-sensitive) and the full available history — callers of the
+ * cache slice it down per-request via `sliceCompanyFinancials` above. */
+export function buildFinancialsFromRawCompanyFacts(
+  raw: unknown,
+  companyName: string,
+  cik: string,
+  matchedTicker: string
+): CompanyFinancials | null {
+  const gaap = (raw as { facts?: { "us-gaap"?: GaapFacts } } | null)?.facts?.["us-gaap"];
+  if (!gaap) return null;
+  try {
+    return buildFinancialsFromGaap(gaap, companyName, cik, matchedTicker, 10, true);
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
